@@ -112,10 +112,13 @@ public sealed class FlareSolverrTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Stopping_leaves_no_process_behind(bool now)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Stopping_leaves_no_process_behind(bool now, bool linked)
     {
+        if (linked)
+            Directory.CreateSymbolicLink(FlareRoot, Directory.CreateDirectory(Path.Combine(_dir, "outro disco [1]")).FullName);
         var flare = Flare();
         var url = await flare.StartAsync(Ct);
         var pids = await AllStarted();
@@ -228,6 +231,46 @@ public sealed class FlareSolverrTests : IDisposable
         finally
         {
             on.StopNow();
+        }
+    }
+
+    [Fact]
+    public async Task Turning_it_off_does_not_wait_for_it_to_start()
+    {
+        _handler.Healthy = false;
+        var backend = Backend(Flare(), useFlare: true);
+        try
+        {
+            await backend.EnsureStartedAsync();
+            var pids = await AllStarted();
+
+            await backend.SetFlareEnabledAsync(false).WaitAsync(TimeSpan.FromSeconds(15), Ct);
+
+            Assert.Equal((null, SuwayomiState.Stopped), (backend.FlareError, backend.Flare.State));
+            Assert.DoesNotContain(pids, IsAlive);
+        }
+        finally
+        {
+            backend.StopNow();
+        }
+    }
+
+    [Fact]
+    public async Task Server_starts_after_a_first_failure_is_fixed()
+    {
+        var backend = Backend(Flare(), useFlare: false);
+        var marker = Path.Combine(_dir, "suwayomi", "server.sha256");
+        File.Move(marker, marker + ".fora");
+        await Assert.ThrowsAsync<InvalidOperationException>(backend.EnsureStartedAsync);
+        File.Move(marker + ".fora", marker);
+        try
+        {
+            await backend.EnsureStartedAsync();
+            Assert.True(backend.IsReady);
+        }
+        finally
+        {
+            backend.StopNow();
         }
     }
 

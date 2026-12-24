@@ -10,9 +10,11 @@ public sealed class FlareSolverr(string root, SuwayomiInstaller installer, HttpC
     // na pasta do FlareSolverr ou herdou a marca dela no ambiente; ela também roda antes de subir, para o que sobrou de uma queda.
     private const string Watchdog = """
         root=$NOVELSHELF_FLARE_ROOT
+        folder=$(cd -P -- "$root" && pwd -P | sed 's/[][*?\\]/\\&/g')
+        : "${folder:=$root}"
         signal() {
             found=1
-            for entry in $(cd /proc && find [0-9]* -maxdepth 1 -name exe -lname "$root/app/*" 2>/dev/null; cd /proc && grep -lszxF "NOVELSHELF_FLARE=$root" [0-9]*/environ 2>/dev/null); do
+            for entry in $(cd /proc && find [0-9]* -maxdepth 1 -name exe -lname "$folder/app/*" 2>/dev/null; cd /proc && grep -lszxF "NOVELSHELF_FLARE=$root" [0-9]*/environ 2>/dev/null); do
                 kill "-$1" "${entry%%/*}" 2>/dev/null && found=0
             done
             return $found
@@ -42,7 +44,7 @@ public sealed class FlareSolverr(string root, SuwayomiInstaller installer, HttpC
 
     private const string ChromeLauncher = """
         #!/bin/sh
-        export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib:$LD_LIBRARY_PATH"
+        export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu:/usr/lib64:/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
         exec "${0%/*}/chrome-bin" "$@"
 
         """;
@@ -137,6 +139,21 @@ public sealed class FlareSolverr(string root, SuwayomiInstaller installer, HttpC
             BaseUrl = null;
             SetState(SuwayomiState.Stopped);
             await _process.StopAsync();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    // No Windows, o Chrome segue vivo depois de uma queda até o Job Object ser fechado.
+    public async Task ClearCrashAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (State == SuwayomiState.Failed)
+                await _process.StopAsync();
         }
         finally
         {
