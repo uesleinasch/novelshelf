@@ -72,6 +72,7 @@ public sealed class LibraryBackupTests : IDisposable
     [InlineData("versão nova", "versão mais nova")]
     [InlineData("pasta adulterada", "corrompido")]
     [InlineData("nome adulterado", "corrompido")]
+    [InlineData("identidade adulterada", "corrompido")]
     public void Invalid_backup_is_refused_and_the_library_stays(string kind, string message)
     {
         Fill(_new, "Atual");
@@ -95,6 +96,7 @@ public sealed class LibraryBackupTests : IDisposable
                 VALUES (1, 'k', 't', 1, 1, 1, '../..', '2026-01-01T00:00:00+00:00')
                 """,
             "nome adulterado" => "UPDATE novels SET slug = '../fora'",
+            "identidade adulterada" => "UPDATE novels SET book_id = '../fora'",
             _ => null,
         };
         if (sql is not null)
@@ -162,7 +164,7 @@ public sealed class LibraryBackupTests : IDisposable
     {
         Fill(_old, "Obra");
         using (var db = Connect(_old.Database))
-            Run(db, "ALTER TABLE novels DROP COLUMN language; ALTER TABLE novels DROP COLUMN cleanup_rules; PRAGMA user_version = 8;");
+            Run(db, "ALTER TABLE novels DROP COLUMN language; ALTER TABLE novels DROP COLUMN cleanup_rules; ALTER TABLE novels DROP COLUMN own_title; ALTER TABLE novels DROP COLUMN own_author; PRAGMA user_version = 8;");
         var copy = Path.Combine(_dir, "v8.db");
         File.Copy(_old.Database, copy);
         using (var zip = ZipFile.Open(_zip, ZipArchiveMode.Create))

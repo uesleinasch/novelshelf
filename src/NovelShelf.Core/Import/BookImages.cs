@@ -6,7 +6,7 @@ namespace NovelShelf.Core.Import;
 internal sealed class BookImages
 {
     public const int MaxSize = 50 * 1024 * 1024;
-    private const long MaxPixels = 40_000_000;
+    public const long MaxPixels = 40_000_000;
     private readonly Dictionary<string, string> _names = [];
     private long _room = 150 * 1024 * 1024;
 

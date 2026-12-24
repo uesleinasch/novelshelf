@@ -11,7 +11,7 @@ namespace NovelShelf.Core.Library;
 
 public sealed class LibraryStore
 {
-    public const int SchemaVersion = 10;
+    public const int SchemaVersion = 11;
     internal const string NotABackup = "Este arquivo não é um backup do NovelShelf.";
     private const string CorruptBackup = "O banco deste backup está corrompido.";
 
@@ -57,7 +57,7 @@ public sealed class LibraryStore
             using var migrated = store.Open();
             // Estes campos viram nome de arquivo e de pasta; um backup adulterado poderia sair da pasta de dados.
             if (ScalarLong(migrated, """
-                SELECT (SELECT COUNT(*) FROM novels WHERE instr(source_id || slug, '/') OR instr(source_id || slug, '\'))
+                SELECT (SELECT COUNT(*) FROM novels WHERE instr(source_id || slug || book_id, '/') OR instr(source_id || slug || book_id, '\'))
                      + (SELECT COUNT(*) FROM novels WHERE source_id = 'local' AND (book_id = '' OR book_id GLOB '*[^0-9a-f]*'))
                      + (SELECT COUNT(*) FROM comic_chapters WHERE folder = '' OR folder GLOB '*[^0-9a-f]*')
                 """) > 0)
@@ -241,6 +241,17 @@ public sealed class LibraryStore
                 COMMIT;
                 """);
         }
+
+        if (ScalarLong(db, "PRAGMA user_version") < 11)
+        {
+            Execute(db, """
+                BEGIN;
+                ALTER TABLE novels ADD COLUMN own_title TEXT;
+                ALTER TABLE novels ADD COLUMN own_author TEXT;
+                PRAGMA user_version = 11;
+                COMMIT;
+                """);
+        }
     }
 
     public IReadOnlyDictionary<int, PageCuts> GetPageCuts(long novelId, string chapterKey)
@@ -303,6 +314,23 @@ public sealed class LibraryStore
                 needs_resend = CASE WHEN sent_at IS NOT NULL AND book_style IS NOT $style THEN 1 ELSE needs_resend END
             WHERE id = $id
             """, ("$style", style?.Normalized().ToJson()), ("$id", novelId));
+    }
+
+    public void SetOwnDetails(long novelId, string? title, string? author)
+    {
+        using var db = Open();
+        Execute(db, """
+            UPDATE novels SET own_title = NULLIF($title, title), own_author = NULLIF($author, author),
+                needs_resend = CASE WHEN sent_at IS NOT NULL
+                    AND (own_title IS NOT NULLIF($title, title) OR own_author IS NOT NULLIF($author, author)) THEN 1 ELSE needs_resend END
+            WHERE id = $id
+            """, ("$title", CleanDetail(title)), ("$author", CleanDetail(author)), ("$id", novelId));
+    }
+
+    private static string? CleanDetail(string? text)
+    {
+        var clean = string.Concat((text ?? "").Select(c => char.IsControl(c) ? ' ' : c)).Trim();
+        return clean.Length == 0 ? null : clean;
     }
 
     public string? GetCleanupRules(long novelId)
@@ -718,13 +746,13 @@ public sealed class LibraryStore
     private static List<LibraryNovel> QueryNovels(SqliteConnection db, string tail, params (string, object?)[] args)
     {
         using var cmd = Command(db, $"""
-            SELECT n.id, n.source_id, n.slug, n.url, n.title, n.author, n.synopsis, n.cover_url, n.status,
+            SELECT n.id, n.source_id, n.slug, n.url, COALESCE(n.own_title, n.title), COALESCE(n.own_author, n.author), n.synopsis, n.cover_url, n.status,
                    n.genres, n.remote_chapter_count, n.first_chapter_url, n.book_id,
                    (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id)
                      + (SELECT COUNT(*) FROM comic_chapters cc WHERE cc.novel_id = n.id),
                    n.sent_chapter_count, n.added_at, n.updated_at, n.sent_at,
                    n.kind, n.remote_key, n.source_name, n.right_to_left, n.needs_resend, n.caught_up,
-                   n.volume_size, n.sent_volume_size, n.resend_ranges, n.language
+                   n.volume_size, n.sent_volume_size, n.resend_ranges, n.language, n.title, n.author
             FROM novels n
             {tail}
             """, args);
@@ -760,7 +788,9 @@ public sealed class LibraryStore
                 VolumeSize: r.GetInt32(24),
                 SentVolumeSize: r.IsDBNull(25) ? null : r.GetInt32(25),
                 ResendRanges: ChapterRange.Parse(NullableString(r, 26)),
-                Language: NullableString(r, 27)));
+                Language: NullableString(r, 27),
+                SourceTitle: r.GetString(28),
+                SourceAuthor: NullableString(r, 29)));
         }
         return list;
     }
