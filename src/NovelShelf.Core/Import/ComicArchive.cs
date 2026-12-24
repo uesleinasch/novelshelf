@@ -136,7 +136,7 @@ public static partial class ComicArchive
         }
     }
 
-    private static (string Series, string Title, double? Number) ParseName(string path)
+    internal static (string Series, string Title, double? Number) ParseName(string path)
     {
         var raw = Path.GetFileNameWithoutExtension(path);
         var title = Spaces().Replace(Tags().Replace(raw.Replace('_', ' '), " "), " ").Trim();
