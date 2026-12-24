@@ -64,6 +64,18 @@ public sealed class SuwayomiClient(HttpClient http, Func<Uri?> baseUrl) : IComic
             new { url = SuwayomiRelease.NoxIndexUrl }, ct);
     }
 
+    public async Task SetFlareSolverrAsync(Uri? url, CancellationToken ct = default)
+    {
+        object settings = url is null
+            ? new { flareSolverrEnabled = false }
+            : new { flareSolverrEnabled = true, flareSolverrUrl = url.ToString().TrimEnd('/') };
+        var data = await GraphAsync("mutation($settings: PartialSettingsTypeInput!) { setSettings(input: { settings: $settings }) { settings { flareSolverrEnabled flareSolverrUrl } } }",
+            new { settings }, ct);
+        var saved = data["setSettings"]!["settings"]!;
+        if ((bool?)saved["flareSolverrEnabled"] != url is not null || (url is not null && (string?)saved["flareSolverrUrl"] != url.ToString().TrimEnd('/')))
+            throw new InvalidOperationException("O servidor de mangás não aceitou a configuração do FlareSolverr.");
+    }
+
     public async Task<IReadOnlyList<SuwayomiExtension>> GetExtensionsAsync(bool refresh, CancellationToken ct = default)
     {
         var nodes = refresh

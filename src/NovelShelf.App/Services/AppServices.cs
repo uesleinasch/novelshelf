@@ -39,7 +39,8 @@ public sealed class AppServices
         var installer = new SuwayomiInstaller(mangaPaths, downloads);
         var server = new SuwayomiServer(mangaPaths, installer, local);
         var client = new SuwayomiClient(local, () => server.BaseUrl);
-        Manga = new MangaBackend(installer, server, client);
+        Manga = new MangaBackend(installer, server, client,
+            new FlareSolverr(Path.Combine(paths.Root, "flaresolverr"), installer, local), Settings.UseFlareSolverr);
         ComicDownloader = new ComicDownloader(Library, client, paths);
         ComicImporter = new LocalComicImporter(Library, paths, ComicDownloader);
         TextModel = new TextModel(Path.Combine(paths.Root, "models"), downloads);
