@@ -465,9 +465,10 @@ public sealed class LibraryStore
             MarkResend(db, id, [new ChapterRange(first, ordered.Count)]);
         Execute(db, "UPDATE novels SET updated_at = $now WHERE id = $novel", ("$now", now), ("$novel", id));
 
+        var work = QueryNovels(db, "WHERE n.id = $id", ("$id", id)).Single();
         placePages(id);
         transaction.Commit();
-        return QueryNovels(db, "WHERE n.id = $id", ("$id", id)).Single();
+        return work;
     }
 
     public LibraryNovel Upsert(NovelDetails details)

@@ -187,6 +187,23 @@ public sealed class LocalComicImporterTests : IDisposable
     }
 
     [Fact]
+    public void Failure_on_the_second_chapter_removes_the_first()
+    {
+        var file = Cbz("Obra 1.cbz", ("a/1.png", Page), ("b/1.png", Page));
+        var work = Import(file).Work;
+        var second = _store.GetComicChapters(work.Id)[1];
+        _store.DeleteNovel(work.Id);
+        Directory.Delete(_downloader.ChapterRoot(work.Id), recursive: true);
+        Directory.CreateDirectory(_downloader.ChapterRoot(work.Id));
+        File.WriteAllText(Path.Combine(_downloader.ChapterRoot(work.Id), second.Folder), "arquivo no lugar da pasta");
+
+        Assert.ThrowsAny<IOException>(() => Import(file));
+
+        Assert.Empty(_store.GetNovels());
+        Assert.Empty(Directory.GetDirectories(_downloader.ChapterRoot(work.Id)));
+    }
+
+    [Fact]
     public void Entry_names_never_choose_where_files_go()
     {
         var work = Import(Cbz("Obra 1.cbz", ("../../fora.png", Page))).Work;

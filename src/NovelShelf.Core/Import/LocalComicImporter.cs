@@ -53,6 +53,7 @@ public sealed class LocalComicImporter(LibraryStore store, AppPaths paths, Comic
             }
 
             var work = store.AddLocalComic(SeriesKey(series), series.Trim(), file.Info, chapters, id => Place(id, chapters, placed));
+            placed.Clear();
             SaveCover(work.Id, chapters);
             return (work, ComicImport.Added);
         }
