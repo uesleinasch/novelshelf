@@ -63,7 +63,7 @@ public partial class LibraryView : UserControl
         var panel = new StackPanel { Spacing = 12, MaxWidth = 460 };
         panel.Children.Add(new TextBlock
         {
-            Text = "Os arquivos com o mesmo nome de série viram uma obra só. Se a série já estiver na biblioteca como arquivo local, eles entram nela.",
+            Text = "Os arquivos com o mesmo nome de série viram uma obra só. Se a série já estiver na biblioteca como arquivo local, eles entram nela.\n\nPDF como texto vira livro, um por arquivo. Escaneado ou HQ vai melhor como páginas.",
             TextWrapping = Avalonia.Media.TextWrapping.Wrap,
         });
         foreach (var choice in choices)
@@ -71,15 +71,26 @@ public partial class LibraryView : UserControl
             var name = new TextBox { Text = choice.Name };
             name.TextChanged += (_, _) => choice.Name = name.Text;
             Avalonia.Automation.AutomationProperties.SetName(name, "Nome da série");
-            panel.Children.Add(new StackPanel
+            var item = new StackPanel { Spacing = 4 };
+            if (choice.IsPdf)
             {
-                Spacing = 4,
-                Children = { name, new TextBlock { Text = choice.Summary, Opacity = 0.7, MaxLines = 3, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, TextWrapping = Avalonia.Media.TextWrapping.Wrap } },
-            });
+                var mode = new ComboBox { ItemsSource = new[] { "Como texto", "Como páginas" }, SelectedIndex = choice.AsText ? 0 : 1 };
+                name.IsVisible = !choice.AsText;
+                mode.SelectionChanged += (_, _) =>
+                {
+                    choice.AsText = mode.SelectedIndex == 0;
+                    name.IsVisible = !choice.AsText;
+                };
+                Avalonia.Automation.AutomationProperties.SetName(mode, $"Como importar {choice.Summary}");
+                item.Children.Add(mode);
+            }
+            item.Children.Add(name);
+            item.Children.Add(new TextBlock { Text = choice.Summary, Opacity = 0.7, MaxLines = 3, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
+            panel.Children.Add(item);
         }
         var dialog = new FAContentDialog
         {
-            Title = "Nome da série",
+            Title = "Conferir antes de importar",
             Content = new ScrollViewer { Content = panel, MaxHeight = 420 },
             PrimaryButtonText = "Importar",
             CloseButtonText = "Cancelar",

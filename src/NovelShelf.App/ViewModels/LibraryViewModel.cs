@@ -540,6 +540,22 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
 
         var comics = new List<ComicFile>();
         long? last = null;
+        async Task ImportText(string path)
+        {
+            var (work, added, skippedImages, restoredImages) = await Task.Run(() => services.Importer.Import(path));
+            last = work.Id;
+            done.Add(added
+                ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos." + skippedImages switch
+                {
+                    0 => "",
+                    1 => " 1 imagem do texto ficou de fora.",
+                    _ => $" {skippedImages} imagens do texto ficaram de fora.",
+                }
+                : restoredImages > 0
+                    ? $"As imagens de {work.Title} voltaram. Se ela já foi ao Kindle, ficou marcada para reenvio."
+                    : AlreadyThere(path, work));
+        }
+
         foreach (var path in paths)
             await Try(path, async () =>
             {
@@ -548,21 +564,10 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
                     comics.Add(await Task.Run(() => services.ComicImporter.Inspect(path)));
                     return;
                 }
-                var (work, added, skippedImages, restoredImages) = await Task.Run(() => services.Importer.Import(path));
-                last = work.Id;
-                done.Add(added
-                    ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos." + skippedImages switch
-                    {
-                        0 => "",
-                        1 => " 1 imagem do texto ficou de fora.",
-                        _ => $" {skippedImages} imagens do texto ficaram de fora.",
-                    }
-                    : restoredImages > 0
-                        ? $"As imagens de {work.Title} voltaram. Se ela já foi ao Kindle, ficou marcada para reenvio."
-                        : $"{Path.GetFileName(path)} já está na biblioteca: {work.Title}.");
+                await ImportText(path);
             });
 
-        var choices = comics.Where(c => c.Work is null).GroupBy(c => LocalComicImporter.SeriesKey(c.Info.Series))
+        var choices = comics.Where(c => c.Work is null).GroupBy(c => (LocalComicImporter.SeriesKey(c.Info.Series), LocalComicImporter.IsPdf(c.Path), c.LooksLikeText))
             .Select(g => new SeriesChoice(g.ToList())).ToList();
         if (choices.Count > 0 && (ConfirmSeries is null || !await ConfirmSeries(choices)))
             comics.RemoveAll(c => c.Work is null);
@@ -570,9 +575,15 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         foreach (var file in comics)
             await Try(file.Path, async () =>
             {
-                var series = choices.FirstOrDefault(c => c.Files.Contains(file))?.Chosen ?? file.Info.Series;
+                var choice = choices.FirstOrDefault(c => c.Files.Contains(file));
                 var name = Path.GetFileName(file.Path);
                 ShowSyncMessage(new SyncMessage("Importando", name));
+                if (choice?.AsText ?? file.Work is { Kind: WorkKind.Novel })
+                {
+                    await ImportText(file.Path);
+                    return;
+                }
+                var series = choice?.Chosen ?? file.Info.Series;
                 var progress = new Progress<string>(p => SyncText = $"{name}: {p}");
                 var (work, result) = await Task.Run(() => services.ComicImporter.Import(file, series, progress));
                 services.Covers.Refresh(work.Id);
@@ -581,7 +592,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
                 {
                     ComicImport.Added => $"{Path.GetFileName(file.Path)} entrou em {work.Title}.",
                     ComicImport.PagesRestored => $"As páginas de {Path.GetFileName(file.Path)} voltaram para {work.Title}.",
-                    _ => $"{Path.GetFileName(file.Path)} já está na biblioteca: {work.Title}.",
+                    _ => AlreadyThere(file.Path, work),
                 });
             });
 
@@ -590,6 +601,11 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         if (done.Count + failed.Count > 0)
             ShowSyncMessage(new SyncMessage("Importar arquivo", string.Join('\n', failed.Concat(done)), IsError: failed.Count > 0));
     }
+
+    private static string AlreadyThere(string path, LibraryNovel work) =>
+        $"{Path.GetFileName(path)} já está na biblioteca: {work.Title}" + (LocalComicImporter.IsPdf(path)
+            ? $" ({(work.Kind == WorkKind.Comic ? "como páginas" : "como texto")}). Para importar do outro jeito, remova a obra antes."
+            : ".");
 
     public Task ExportBackupAsync(string path) => RunFileTaskAsync("Backup", async () =>
     {
