@@ -15,6 +15,15 @@
                         <TextBlock Text="Buscar capítulos novos" />
                     </StackPanel>
                 </Button>
+                <Button Margin="0,0,8,0" IsEnabled="{Binding !IsBackupRunning}" ToolTip.Tip="Salva ou restaura a biblioteca, as capas e as configurações">
+                    <TextBlock Text="Backup" />
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <MenuItem Header="Exportar backup…" Click="OnExportBackup" />
+                            <MenuItem Header="Restaurar backup…" Click="OnRestoreBackup" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
                 <Button Command="{Binding ShowListCommand}" Classes.accent="{Binding !IsGridView}" ToolTip.Tip="Ver em lista">
                     <ui:FASymbolIcon Symbol="List" />
                 </Button>

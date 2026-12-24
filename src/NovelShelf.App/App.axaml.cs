@@ -18,6 +18,7 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            new LibraryBackup(AppPaths.Default).ApplyPendingRestore();
             var services = new AppServices(AppPaths.Default);
             desktop.ShutdownRequested += (_, _) => services.Manga.Server.StopNow();
             desktop.Exit += (_, _) => services.Manga.Server.StopNow();
