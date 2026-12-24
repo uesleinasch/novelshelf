@@ -17,18 +17,18 @@ internal static class PanelCutter
             return Manual(page, rightToLeft, manual);
 
         var detected = PanelDetector.Detect(page, rightToLeft, model);
+        var suspicion = detected.ModelInDoubt ? PageSuspicion.ModelInDoubt : PageSuspicion.None;
         var whole = new PanelBox(0, 0, width, height);
         if (detected.Panels.Count == 0 || detected.Coverage < MinCoverage)
             return new PageCut(PageCutKind.Whole, width, height, [new RowRange(0, height)])
             {
                 Panels = [whole],
-                Suspicion = PageSuspicion.NoClearGutter,
+                Suspicion = suspicion | PageSuspicion.NoClearGutter,
             };
         if (detected.Panels.Count == 1)
-            return new PageCut(PageCutKind.Whole, width, height, [new RowRange(0, height)]) { Panels = [whole] };
+            return new PageCut(PageCutKind.Whole, width, height, [new RowRange(0, height)]) { Panels = [whole], Suspicion = suspicion };
 
         var area = (double)width * height;
-        var suspicion = PageSuspicion.None;
         if (detected.Panels.Any(p => p.Area < TinyPanel * area))
             suspicion |= PageSuspicion.TinyPiece;
         if (detected.Panels.Any(p => p.Area > HugePanel * area))

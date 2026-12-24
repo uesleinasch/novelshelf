@@ -25,7 +25,7 @@ public sealed class OnnxPanelDetector : IPanelRegionDetector, IDisposable
 
     public string Id { get; }
 
-    public IReadOnlyList<PanelBox> Detect(byte[] pixels, int width, int height, int channels)
+    public IReadOnlyList<DetectedPanel> Detect(byte[] pixels, int width, int height, int channels)
     {
         var letterbox = Letterbox.For(width, height, InputSize);
         var input = new DenseTensor<float>([1, 3, InputSize, InputSize]);
@@ -35,10 +35,10 @@ public sealed class OnnxPanelDetector : IPanelRegionDetector, IDisposable
         return Decode(output, letterbox, width, height);
     }
 
-    internal static IReadOnlyList<PanelBox> Decode(Tensor<float> output, Letterbox letterbox, int width, int height)
+    internal static IReadOnlyList<DetectedPanel> Decode(Tensor<float> output, Letterbox letterbox, int width, int height)
     {
         var classes = output.Dimensions[1] - 4;
-        var candidates = new List<(PanelBox Box, float Score)>();
+        var candidates = new List<DetectedPanel>();
         for (var i = 0; i < output.Dimensions[2]; i++)
         {
             var score = output[0, 4 + PanelClass, i];
@@ -47,12 +47,12 @@ public sealed class OnnxPanelDetector : IPanelRegionDetector, IDisposable
             float cx = output[0, 0, i], cy = output[0, 1, i], w = output[0, 2, i], h = output[0, 3, i];
             var box = letterbox.ToSource(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, width, height);
             if (box.Width > 0 && box.Height > 0)
-                candidates.Add((box, score));
+                candidates.Add(new DetectedPanel(box, score));
         }
-        var kept = new List<PanelBox>();
-        foreach (var (box, _) in candidates.OrderByDescending(c => c.Score))
-            if (!kept.Any(k => IoU(k, box) > SameBox))
-                kept.Add(box);
+        var kept = new List<DetectedPanel>();
+        foreach (var panel in candidates.OrderByDescending(c => c.Score))
+            if (!kept.Any(k => IoU(k.Box, panel.Box) > SameBox))
+                kept.Add(panel);
         return kept;
     }
 

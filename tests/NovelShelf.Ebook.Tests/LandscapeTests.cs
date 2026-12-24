@@ -532,12 +532,32 @@ public sealed class LandscapeTests
 
     private sealed class FixedPanels(params PanelBox[] boxes) : IPanelRegionDetector
     {
+        public float Score { get; init; } = 0.9f;
+
         public string Id => "panels";
 
-        public IReadOnlyList<PanelBox> Detect(byte[] pixels, int width, int height, int channels) => boxes;
+        public IReadOnlyList<DetectedPanel> Detect(byte[] pixels, int width, int height, int channels) =>
+            boxes.Select(b => new DetectedPanel(b, Score)).ToList();
     }
 
     private static readonly ComicLayout AiPanelMode = PanelMode with { AiPanels = true };
+
+    [Fact]
+    public void Page_is_suspect_when_the_panel_model_is_unsure_or_missed_art()
+    {
+        var page = Page(800, 1200, c =>
+        {
+            c.DrawRect(40, 40, 720, 540, Fill(90));
+            c.DrawRect(40, 620, 720, 540, Fill(90));
+        });
+        PanelBox top = new(40, 40, 760, 580), bottom = new(40, 620, 760, 1160);
+        PageSuspicion Suspicion(IPanelRegionDetector model) =>
+            ComicPageProcessor.PlanPanels(page, Options(AiPanelMode) with { PanelModel = model })!.Suspicion;
+
+        Assert.Equal(PageSuspicion.None, Suspicion(new FixedPanels(top, bottom)));
+        Assert.Equal(PageSuspicion.ModelInDoubt, Suspicion(new FixedPanels(top, bottom) { Score = 0.7f }));
+        Assert.Equal(PageSuspicion.ModelInDoubt, Suspicion(new FixedPanels(top)));
+    }
 
     [Fact]
     public void Panel_model_splits_a_page_without_gutters()

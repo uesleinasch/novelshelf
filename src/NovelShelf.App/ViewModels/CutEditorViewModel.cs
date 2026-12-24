@@ -43,6 +43,8 @@ public sealed partial class CutPageItem(int index, PageCut plan, bool isManual) 
             reasons.Add("pedaço minúsculo");
         if (suspicion.HasFlag(PageSuspicion.HugePiece))
             reasons.Add("pedaço gigante");
+        if (suspicion.HasFlag(PageSuspicion.ModelInDoubt))
+            reasons.Add("IA em dúvida");
         return string.Join(", ", reasons);
     }
 }
