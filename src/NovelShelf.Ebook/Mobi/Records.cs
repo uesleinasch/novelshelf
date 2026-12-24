@@ -198,6 +198,8 @@ internal sealed class IndexRecord
         var offsets = new List<ushort>();
         foreach (var entry in Entries)
         {
+            if (offset > ushort.MaxValue)
+                throw new InvalidOperationException("O livro tem páginas ou capítulos demais para um arquivo só. Divida a obra em volumes menores.");
             offsets.Add((ushort)offset);
             offset += entry.Length;
             entriesLength += entry.Length;

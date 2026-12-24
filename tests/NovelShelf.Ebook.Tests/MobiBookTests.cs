@@ -45,6 +45,19 @@ public sealed class MobiBookTests
     }
 
     [Fact]
+    public void Too_many_blocks_for_the_index_fail_instead_of_corrupting_the_book()
+    {
+        static MobiBook Blocks(int count) => new()
+        {
+            Title = "Longo",
+            Chapters = [new MobiChapter("Um", Enumerable.Range(0, count).Select(i => $"<p>{i}</p>").ToList())],
+        };
+
+        Assert.Equal(2000, new Kf8Reader(Bytes(Blocks(2000))).RebuildParts().Count);
+        Assert.Contains("volumes", Assert.Throws<InvalidOperationException>(() => Bytes(Blocks(4000))).Message);
+    }
+
+    [Fact]
     public void Output_is_deterministic()
     {
         Assert.Equal(Bytes(Sample(5, cover: true)), Bytes(Sample(5, cover: true)));
