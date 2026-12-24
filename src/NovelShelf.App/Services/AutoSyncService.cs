@@ -14,6 +14,7 @@ public sealed class AutoSyncService
     private KindleDevice? _sendWhenDone;
     private DispatcherTimer? _timer;
     private bool _sending;
+    private bool _held;
 
     public AutoSyncService(AppServices services)
     {
@@ -28,6 +29,15 @@ public sealed class AutoSyncService
     public bool IsBusy => _round is not null || _sending;
     public bool IsSending => _sending;
     public string? Status { get; private set; }
+
+    public void HoldSending() => _held = true;
+
+    public void ReleaseSending()
+    {
+        _held = false;
+        if (_sendWhenDone is not null && _round is null)
+            _ = SendPendingAsync();
+    }
 
     private void SetStatus(string? status)
     {
@@ -117,6 +127,8 @@ public sealed class AutoSyncService
 
     private async Task SendPendingAsync()
     {
+        if (_held)
+            return;
         var device = _sendWhenDone;
         _sendWhenDone = null;
         if (device is null || _sending)

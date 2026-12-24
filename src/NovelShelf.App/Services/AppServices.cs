@@ -41,6 +41,7 @@ public sealed class AppServices
         var client = new SuwayomiClient(local, () => server.BaseUrl);
         Manga = new MangaBackend(installer, server, client);
         ComicDownloader = new ComicDownloader(Library, client, paths);
+        ComicImporter = new LocalComicImporter(Library, paths, ComicDownloader);
         TextModel = new TextModel(Path.Combine(paths.Root, "models"), downloads);
         PanelModel = new PanelModel(Path.Combine(paths.Root, "models"), downloads);
         ComicExporter = new ComicExporter(Library, paths, ComicDownloader, () => TextModel.Detector, () => PanelModel.Detector);
@@ -58,6 +59,7 @@ public sealed class AppServices
     public SourceRegistry Sources { get; }
     public LibraryStore Library { get; }
     public LocalImporter Importer { get; }
+    public LocalComicImporter ComicImporter { get; }
     public ChapterDownloader Downloader { get; }
     public BookExporter Exporter { get; }
     public KindleLocator Locator { get; }

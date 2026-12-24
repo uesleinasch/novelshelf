@@ -20,12 +20,14 @@ public partial class LibraryView : UserControl
         {
             _viewModel.PropertyChanged -= OnViewModelChanged;
             _viewModel.ConfirmResend = null;
+            _viewModel.ConfirmSeries = null;
         }
         _viewModel = DataContext as LibraryViewModel;
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged += OnViewModelChanged;
             _viewModel.ConfirmResend = ConfirmResendAsync;
+            _viewModel.ConfirmSeries = ConfirmSeriesAsync;
         }
         ApplyLayout();
     }
@@ -48,10 +50,42 @@ public partial class LibraryView : UserControl
         var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Importar arquivo",
-            FileTypeFilter = [new("Livro em texto") { Patterns = ["*.txt", "*.TXT"] }],
+            AllowMultiple = true,
+            FileTypeFilter = [new("Livros e quadrinhos") { Patterns = ["*.txt", "*.TXT", "*.cbz", "*.CBZ"] }],
         });
-        if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
-            await vm.ImportFileAsync(path);
+        var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
+        if (paths.Count > 0)
+            await vm.ImportFilesAsync(paths);
+    }
+
+    private async Task<bool> ConfirmSeriesAsync(IReadOnlyList<SeriesChoice> choices)
+    {
+        var panel = new StackPanel { Spacing = 12, MaxWidth = 460 };
+        panel.Children.Add(new TextBlock
+        {
+            Text = "Os arquivos com o mesmo nome de série viram uma obra só. Se a série já estiver na biblioteca como arquivo local, eles entram nela.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+        });
+        foreach (var choice in choices)
+        {
+            var name = new TextBox { Text = choice.Name };
+            name.TextChanged += (_, _) => choice.Name = name.Text;
+            Avalonia.Automation.AutomationProperties.SetName(name, "Nome da série");
+            panel.Children.Add(new StackPanel
+            {
+                Spacing = 4,
+                Children = { name, new TextBlock { Text = choice.Summary, Opacity = 0.7, MaxLines = 3, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis, TextWrapping = Avalonia.Media.TextWrapping.Wrap } },
+            });
+        }
+        var dialog = new FAContentDialog
+        {
+            Title = "Nome da série",
+            Content = new ScrollViewer { Content = panel, MaxHeight = 420 },
+            PrimaryButtonText = "Importar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = FAContentDialogButton.Primary,
+        };
+        return await dialog.ShowAsync(TopLevel.GetTopLevel(this)) == FAContentDialogResult.Primary;
     }
 
     private async void OnExportBackup(object? sender, RoutedEventArgs e)

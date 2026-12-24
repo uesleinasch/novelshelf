@@ -29,9 +29,14 @@ public sealed class CoverLoader(AppPaths paths)
 
     public void Forget(long libraryId)
     {
+        Refresh(libraryId);
+        _files.Forget(libraryId);
+    }
+
+    public void Refresh(long libraryId)
+    {
         foreach (var key in _cache.Keys.Where(k => k.StartsWith($"lib:{libraryId}:", StringComparison.Ordinal)).ToList())
             _cache.TryRemove(key, out _);
-        _files.Forget(libraryId);
     }
 
     public void Store(long libraryId, byte[] image)
