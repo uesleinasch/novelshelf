@@ -32,6 +32,7 @@ public sealed partial class LibraryItemViewModel : ViewModelBase
     public string SiteName { get; }
 
     public bool IsComic => Novel.Kind == WorkKind.Comic;
+    public bool CanReplaceFile => Novel.IsLocal && !IsComic;
 
     [ObservableProperty]
     private bool _rightToLeft;
@@ -199,11 +200,12 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand), nameof(SendToKindleCommand), nameof(ExportCommand), nameof(RemoveCommand), nameof(EjectKindleCommand), nameof(AdjustLayoutCommand))]
-    [NotifyCanExecuteChangedFor(nameof(SendItemToKindleCommand), nameof(ExportItemCommand), nameof(RemoveItemCommand), nameof(ResendItemCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendItemToKindleCommand), nameof(ExportItemCommand), nameof(RemoveItemCommand), nameof(ResendItemCommand), nameof(ReplaceFileItemCommand))]
     private bool _isBusy;
 
     public Func<ResendViewModel, Task<bool>>? ConfirmResend { get; set; }
     public Func<IReadOnlyList<SeriesChoice>, Task<bool>>? ConfirmSeries { get; set; }
+    public Func<LibraryNovel, Task<string?>>? ChooseReplacement { get; set; }
 
     [ObservableProperty]
     private bool _isGridView = services.Settings.LibraryGrid;
@@ -505,7 +507,38 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
     [ObservableProperty]
     private bool _isFileTaskRunning;
 
-    public Task ImportFilesAsync(IReadOnlyList<string> paths) => RunFileTaskAsync("Importar arquivo", async () =>
+    public Task ImportFilesAsync(IReadOnlyList<string> paths) => RunHoldingAsync("Importar arquivo", () => ImportAsync(paths));
+
+    [RelayCommand(CanExecute = nameof(CanReplaceFile))]
+    private async Task ReplaceFileItemAsync(LibraryItemViewModel item)
+    {
+        Selected = item;
+        if (ChooseReplacement is null || await ChooseReplacement(item.Novel) is not { } path)
+            return;
+        await RunHoldingAsync("Trocar arquivo", async () =>
+        {
+            var name = Path.GetFileName(path);
+            ShowSyncMessage(new SyncMessage("Trocando arquivo", name));
+            var (work, replaced, skippedImages) = await Task.Run(() => services.Importer.Replace(item.Novel.Id, path));
+            services.Covers.Refresh(work.Id);
+            Reload(work.Id);
+            ShowSyncMessage(new SyncMessage("Trocar arquivo", !replaced
+                ? $"{name} é o mesmo arquivo que {work.Title} já usa. Nada mudou."
+                : $"{work.Title} agora usa {name}, com {work.DownloadedChapters} capítulos."
+                    + SkippedImages(skippedImages) + (work.NeedsResend ? " Ficou marcada para reenvio ao Kindle." : "")));
+        });
+    }
+
+    private bool CanReplaceFile(LibraryItemViewModel? item) => !IsBusy && item is { CanReplaceFile: true };
+
+    private static string SkippedImages(int count) => count switch
+    {
+        0 => "",
+        1 => " 1 imagem do texto ficou de fora.",
+        _ => $" {count} imagens do texto ficaram de fora.",
+    };
+
+    private Task RunHoldingAsync(string title, Func<Task> action) => RunFileTaskAsync(title, async () =>
     {
         if (IsBusy || services.AutoSync.IsSending)
             throw new InvalidOperationException("Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.");
@@ -513,7 +546,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         services.AutoSync.HoldSending();
         try
         {
-            await ImportAsync(paths);
+            await action();
         }
         finally
         {
@@ -545,12 +578,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
             var (work, added, skippedImages, restoredImages) = await Task.Run(() => services.Importer.Import(path));
             last = work.Id;
             done.Add(added
-                ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos." + skippedImages switch
-                {
-                    0 => "",
-                    1 => " 1 imagem do texto ficou de fora.",
-                    _ => $" {skippedImages} imagens do texto ficaram de fora.",
-                }
+                ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos." + SkippedImages(skippedImages)
                 : restoredImages > 0
                     ? $"As imagens de {work.Title} voltaram. Se ela já foi ao Kindle, ficou marcada para reenvio."
                     : AlreadyThere(path, work));

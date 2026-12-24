@@ -22,7 +22,7 @@ public sealed class KindleDelivery(AppServices services)
         var export = await ExportAsync(work, progress, plan => Volumes.Changed(plan, work.SentChapterCount, everything, work.ResendRanges), ct);
 
         var removed = new List<string>();
-        if (work.VolumeLayoutChanged)
+        if (work.VolumeLayoutChanged || export.TotalChapters < work.SentChapterCount)
         {
             var baseName = BookExporter.FileNameFor(work);
             var current = export.Plan.Select(v => Volumes.FileName(baseName, v)).ToHashSet();

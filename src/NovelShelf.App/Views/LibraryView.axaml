@@ -76,6 +76,9 @@
                                     <MenuItem Header="{Binding ExportMenuHeader}" Command="{Binding Owner.ExportItemCommand}" CommandParameter="{Binding}">
                                         <MenuItem.Icon><ui:FASymbolIcon Symbol="Folder" /></MenuItem.Icon>
                                     </MenuItem>
+                                    <MenuItem Header="Trocar arquivo…" IsVisible="{Binding CanReplaceFile}" Command="{Binding Owner.ReplaceFileItemCommand}" CommandParameter="{Binding}">
+                                        <MenuItem.Icon><ui:FASymbolIcon Symbol="Document" /></MenuItem.Icon>
+                                    </MenuItem>
                                     <Separator />
                                     <MenuItem Header="Remover da biblioteca" Command="{Binding Owner.RemoveItemCommand}" CommandParameter="{Binding}">
                                         <MenuItem.Icon><ui:FASymbolIcon Symbol="Delete" /></MenuItem.Icon>
@@ -119,6 +122,9 @@
                                     </MenuItem>
                                     <MenuItem Header="{Binding ExportMenuHeader}" Command="{Binding Owner.ExportItemCommand}" CommandParameter="{Binding}">
                                         <MenuItem.Icon><ui:FASymbolIcon Symbol="Folder" /></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Trocar arquivo…" IsVisible="{Binding CanReplaceFile}" Command="{Binding Owner.ReplaceFileItemCommand}" CommandParameter="{Binding}">
+                                        <MenuItem.Icon><ui:FASymbolIcon Symbol="Document" /></MenuItem.Icon>
                                     </MenuItem>
                                     <Separator />
                                     <MenuItem Header="Remover da biblioteca" Command="{Binding Owner.RemoveItemCommand}" CommandParameter="{Binding}">
