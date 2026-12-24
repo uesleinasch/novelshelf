@@ -99,7 +99,7 @@ O botão **Gerar livro** cria o EPUB e o AZW3 sem enviar, para usar em outros le
 
 ### Livros do seu PC
 
-**Importar arquivo**, na Biblioteca, aceita livros em TXT ou EPUB e quadrinhos em CBZ ou PDF, vários de uma vez.
+**Importar arquivo**, na Biblioteca, aceita livros em TXT, EPUB ou PDF e quadrinhos em CBZ ou PDF, vários de uma vez.
 
 Um **TXT** ou **EPUB** passa a funcionar como uma novel: gera EPUB e AZW3, vai para o Kindle, divide em volumes e aceita estilo próprio.
 
@@ -115,10 +115,12 @@ Um **CBZ** segue o caminho dos quadrinhos: corte, quadro a quadro e volumes.
 - **Volume novo depois:** importe com o mesmo nome de série. Se ele entrar antes do que já foi enviado, os volumes afetados são marcados para reenvio.
 - **Páginas:** são copiadas sem alteração para `comics/`. O CBZ em si não é guardado.
 
-Um **PDF** entra como quadrinho: cada página vira uma imagem (até 3000 px no lado maior) e segue as mesmas regras de série do CBZ. É o caminho para HQ e livro escaneado; o texto do PDF não vira livro de texto.
+Um **PDF** pode entrar de dois jeitos. O app sugere um pelo conteúdo e você confirma antes de importar:
 
-- **Capítulos:** um PDF com mais de 50 páginas é dividido em blocos de 50.
-- **Limites:** até 5000 páginas, sem senha. O PDF em si não é guardado.
+- **Como texto:** vira um livro, um por arquivo, que segue as regras do TXT. Linhas, hifens de fim de linha e parágrafos cortados entre páginas são juntados; cabeçalho, rodapé e número de página que se repetem saem. Os capítulos vêm dos marcadores do PDF ou de linhas como "Capítulo 3". As imagens ficam de fora (o app avisa quantas), e tabelas e colunas podem sair fora de ordem.
+- **Como páginas:** cada página vira uma imagem (até 3000 px no lado maior) e segue as mesmas regras de série do CBZ. É o caminho para HQ e livro escaneado. Um PDF com mais de 50 páginas é dividido em capítulos de 50.
+- **Trocar o jeito:** um PDF já importado abre a obra que existe. Para importar do outro jeito, remova a obra antes.
+- **Limites:** até 5000 páginas, sem senha. O PDF só é guardado em `locais/` quando entra como texto.
 - **Livro grande demais:** se o app avisar que há páginas demais para um arquivo só, use **Dividir em volumes**.
 
 ### Onde ficam os dados
@@ -136,7 +138,7 @@ Dentro dela:
 | `books/` | EPUB e AZW3 gerados |
 | `covers/` | capas |
 | `comics/` | páginas originais dos quadrinhos baixados ou importados e, em `comics/<obra>/cache/`, as páginas já convertidas |
-| `locais/` | cópia dos TXT e EPUB que você importou e as imagens do texto |
+| `locais/` | cópia dos TXT, EPUB e PDF de texto que você importou e as imagens do texto |
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |
 | `settings.json` | modelo do Kindle e preferências |
 

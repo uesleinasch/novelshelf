@@ -37,11 +37,12 @@ O formato das páginas de quadrinho no AZW3 (um bloco de texto escondido seguido
 
 ## Leitura de PDF
 
-Estes componentes vão no pacote do app e transformam as páginas de um PDF em imagens.
+Estes componentes vão no pacote do app e transformam as páginas de um PDF em imagens ou extraem o texto delas.
 
 | Componente | Licença | Origem |
 |---|---|---|
 | PDFtoImage 5.2.1 (David Sungaila) | MIT | https://github.com/sungaila/PDFtoImage |
+| PdfPig 0.1.16 (UglyToad) | Apache-2.0 | https://github.com/UglyToad/PdfPig |
 | PDFium 147.0.7690, compilado por Benoît Blanchon (bblanchon.PDFium) | Apache-2.0 | https://github.com/bblanchon/pdfium-binaries |
 
 ## Componentes baixados em tempo de execução

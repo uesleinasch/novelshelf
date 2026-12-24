@@ -14,7 +14,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
     public (LibraryNovel Work, bool Added, int SkippedImages, int RestoredImages) Import(string path)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
-        if (extension is not (".txt" or ".epub"))
+        if (extension is not (".txt" or ".epub" or ".pdf"))
             throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT, EPUB, CBZ e PDF.");
         var limit = extension == ".txt" ? MaxTextSize : MaxEpubSize;
         if (new FileInfo(path).Length > limit)
@@ -29,11 +29,18 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
         var restored = 0;
         try
         {
+            if (store.FindLocalComic(key) is { } comic)
+                return (comic, false, 0, 0);
             existing = store.FindLocal(key);
             if (existing is null)
             {
                 var title = Path.GetFileNameWithoutExtension(path);
-                book = extension == ".txt" ? TextFileReader.Read(title, File.ReadAllBytes(path)) : EpubReader.Read(title, path);
+                book = extension switch
+                {
+                    ".txt" => TextFileReader.Read(title, File.ReadAllBytes(path)),
+                    ".pdf" => PdfTextReader.Read(title, path),
+                    _ => EpubReader.Read(title, path),
+                };
             }
             work = existing ?? store.AddLocalBook(book!, key);
             missing = store.GetChapters(work.Id).SelectMany(c => LocalImages.Names(c.Html)).Distinct()

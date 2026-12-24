@@ -7,7 +7,7 @@ using NovelShelf.Core.Library;
 
 namespace NovelShelf.Core.Import;
 
-public sealed record ComicFile(string Path, string Hash, ComicFileInfo Info, LibraryNovel? Work);
+public sealed record ComicFile(string Path, string Hash, ComicFileInfo Info, LibraryNovel? Work, bool LooksLikeText = false);
 
 public enum ComicImport
 {
@@ -20,13 +20,15 @@ public sealed class LocalComicImporter(LibraryStore store, AppPaths paths, Comic
 {
     public static bool Accepts(string path) => IsPdf(path) || Path.GetExtension(path).Equals(".cbz", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsPdf(string path) => Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+    public static bool IsPdf(string path) => Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
 
     public ComicFile Inspect(string path)
     {
         using var stream = File.OpenRead(path);
         var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
-        return new ComicFile(path, hash, IsPdf(path) ? PdfPages.Inspect(path) : ComicArchive.Inspect(path), store.FindLocalComic(hash));
+        var info = IsPdf(path) ? PdfPages.Inspect(path) : ComicArchive.Inspect(path);
+        var work = store.FindLocalComic(hash) ?? store.FindLocal(hash);
+        return new ComicFile(path, hash, info, work, work is null && IsPdf(path) && PdfTextReader.LooksLikeText(path));
     }
 
     public static string SeriesKey(string series) =>
@@ -34,6 +36,8 @@ public sealed class LocalComicImporter(LibraryStore store, AppPaths paths, Comic
 
     public (LibraryNovel Work, ComicImport Result) Import(ComicFile file, string series, IProgress<string>? progress = null, CancellationToken ct = default)
     {
+        if (store.FindLocal(file.Hash) is { } text)
+            return (text, ComicImport.AlreadyThere);
         var known = store.FindLocalComic(file.Hash);
         var missing = known is null
             ? null
