@@ -199,9 +199,10 @@ public sealed partial class KindleViewModel(AppServices services, Action openBoo
     public async Task<string> EjectSelectedAsync()
     {
         var device = Selected ?? throw new InvalidOperationException("Nenhum Kindle conectado.");
-        if (services.Delivery.IsSending)
+        if (services.Delivery.IsSending || services.AutoSync.IsSending)
             throw new InvalidOperationException("Há um livro sendo enviado ao Kindle. Espere terminar antes de ejetar.");
         IsEjecting = true;
+        services.AutoSync.Forget(device);
         try
         {
             await services.Ejector.EjectAsync(device);
