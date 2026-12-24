@@ -545,10 +545,15 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
                     comics.Add(await Task.Run(() => services.ComicImporter.Inspect(path)));
                     return;
                 }
-                var (work, added) = await Task.Run(() => services.Importer.Import(path));
+                var (work, added, skippedImages) = await Task.Run(() => services.Importer.Import(path));
                 last = work.Id;
                 done.Add(added
-                    ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos."
+                    ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos." + skippedImages switch
+                    {
+                        0 => "",
+                        1 => " 1 imagem do texto ficou de fora.",
+                        _ => $" {skippedImages} imagens do texto ficaram de fora.",
+                    }
                     : $"{Path.GetFileName(path)} já está na biblioteca: {work.Title}.");
             });
 

@@ -20,6 +20,8 @@ public static partial class ChapterHtmlSanitizer
 
     private static readonly HashSet<string> Void = new(StringComparer.OrdinalIgnoreCase) { "br", "hr" };
 
+    internal static bool KeepsOrDrops(string tag) => Kept.Contains(tag) || Dropped.Contains(tag);
+
     public static string ToXhtml(INode container)
     {
         var sb = new StringBuilder();

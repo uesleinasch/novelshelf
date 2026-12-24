@@ -21,7 +21,7 @@ public static partial class TextFileReader
         return new LocalBook(title, paragraphs.Any(IsHeading) ? SplitByHeading(paragraphs) : SplitByLength(title, paragraphs));
     }
 
-    private static string Decode(byte[] content)
+    internal static string Decode(byte[] content)
     {
         try
         {
@@ -38,10 +38,12 @@ public static partial class TextFileReader
         }
     }
 
+    internal static string XmlSafe(string text) => string.Concat(text.Where(c => char.IsSurrogate(c) || XmlConvert.IsXmlChar(c)));
+
     private static List<string> Paragraphs(string text)
     {
         var lines = text.ReplaceLineEndings("\n").Split('\n')
-            .Select(l => string.Concat(l.Select(c => c == '\t' ? ' ' : c).Where(c => char.IsSurrogate(c) || XmlConvert.IsXmlChar(c))).Trim())
+            .Select(l => XmlSafe(l.Replace('\t', ' ')).Trim())
             .ToList();
         while (lines.Count > 0 && lines[^1].Length == 0)
             lines.RemoveAt(lines.Count - 1);

@@ -16,7 +16,7 @@
                     </StackPanel>
                 </Button>
                 <Button Margin="0,0,8,0" Content="Importar arquivo" Click="OnImportFile" IsEnabled="{Binding !IsFileTaskRunning}"
-                        ToolTip.Tip="Põe na biblioteca livros em TXT e quadrinhos em CBZ ou PDF que estão no seu PC" />
+                        ToolTip.Tip="Põe na biblioteca livros em TXT ou EPUB e quadrinhos em CBZ ou PDF que estão no seu PC" />
                 <Button Margin="0,0,8,0" IsEnabled="{Binding !IsFileTaskRunning}" ToolTip.Tip="Salva ou restaura a biblioteca, as capas e as configurações">
                     <TextBlock Text="Backup" />
                     <Button.Flyout>
