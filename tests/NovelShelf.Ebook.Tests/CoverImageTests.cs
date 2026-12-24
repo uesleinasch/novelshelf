@@ -5,6 +5,34 @@ namespace NovelShelf.Ebook.Tests;
 
 public sealed class CoverImageTests
 {
+    [Theory]
+    [InlineData(1, 40, 20)]
+    [InlineData(3, 40, 20)]
+    [InlineData(6, 20, 40)]
+    [InlineData(8, 20, 40)]
+    public void Photo_is_turned_upright(byte orientation, int width, int height)
+    {
+        using var bitmap = new SKBitmap(40, 20);
+        bitmap.Erase(SKColors.White);
+        for (var y = 0; y < 20; y++)
+            for (var x = 0; x < 10; x++)
+                bitmap.SetPixel(x, y, SKColors.Black);
+        using var encoded = bitmap.Encode(SKEncodedImageFormat.Jpeg, 95);
+        var plain = encoded.ToArray();
+        byte[] exif = [0xFF, 0xE1, 0, 34, .. "Exif\0\0MM\0*"u8, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0];
+
+        using var result = SKBitmap.Decode(CoverImage.ToJpegWithin([.. plain[..2], .. exif, .. plain[2..]], 100, 100)!);
+
+        Assert.Equal((width, height), (result.Width, result.Height));
+        var (darkX, darkY) = orientation switch { 1 => (3, 10), 3 => (36, 10), 6 => (10, 3), _ => (10, 36) };
+        Assert.True(result.GetPixel(darkX, darkY).Red < 40);
+        Assert.True(result.GetPixel(width - 1 - darkX, height - 1 - darkY).Red > 215);
+    }
+
+    [Fact]
+    public void Broken_jpeg_is_not_an_image() =>
+        Assert.Null(CoverImage.ToJpegWithin([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3], 100, 100));
+
     private static byte[] Encode(SKEncodedImageFormat format, int width = 40, int height = 60, SKColor? color = null)
     {
         using var bitmap = new SKBitmap(width, height);

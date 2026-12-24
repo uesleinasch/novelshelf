@@ -327,9 +327,9 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         {
             var export = await services.Delivery.ExportAsync(item.Novel, ComicProgress(item));
             var formats = export.Books[0].EpubPath is null ? "AZW3" : "EPUB e AZW3";
-            Success(item.IsComic ? "Convertido" : "Livro gerado", export.Books.Count == 1
+            Success(item.IsComic ? "Convertido" : "Livro gerado", (export.Books.Count == 1
                 ? $"{formats} com {export.TotalChapters} capítulos em {services.Paths.Books}"
-                : $"{export.Books.Count} volumes ({formats}) com {export.TotalChapters} capítulos em {services.Paths.Books}");
+                : $"{export.Books.Count} volumes ({formats}) com {export.TotalChapters} capítulos em {services.Paths.Books}") + MissingImages(export.MissingImages));
         });
     }
 
@@ -346,9 +346,12 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
             Refresh(item);
             var what = result.Volumes == 1 ? "1 livro" : $"{result.Volumes} volumes";
             var removed = result.Removed.Count == 0 ? "" : $" Arquivos antigos removidos: {string.Join(", ", result.Removed)}.";
-            Success("Enviado", $"{what} ({result.ChapterCount} capítulos) em {device.Name}: {result.TargetFolder}.{removed} Ejete o Kindle para ele atualizar a biblioteca.");
+            Success("Enviado", $"{what} ({result.ChapterCount} capítulos) em {device.Name}: {result.TargetFolder}.{removed} Ejete o Kindle para ele atualizar a biblioteca.{MissingImages(result.MissingImages)}");
         });
     }
+
+    private static string MissingImages(int count) => count == 0 ? ""
+        : $" (Imagens do texto que não estão neste PC: {count}. Importe o arquivo original de novo para repor.)";
 
     private Progress<ComicExportProgress>? ComicProgress(LibraryItemViewModel item) => !item.IsComic ? null : new(p =>
     {
@@ -545,7 +548,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
                     comics.Add(await Task.Run(() => services.ComicImporter.Inspect(path)));
                     return;
                 }
-                var (work, added, skippedImages) = await Task.Run(() => services.Importer.Import(path));
+                var (work, added, skippedImages, restoredImages) = await Task.Run(() => services.Importer.Import(path));
                 last = work.Id;
                 done.Add(added
                     ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos." + skippedImages switch
@@ -554,7 +557,9 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
                         1 => " 1 imagem do texto ficou de fora.",
                         _ => $" {skippedImages} imagens do texto ficaram de fora.",
                     }
-                    : $"{Path.GetFileName(path)} já está na biblioteca: {work.Title}.");
+                    : restoredImages > 0
+                        ? $"As imagens de {work.Title} voltaram. Se ela já foi ao Kindle, ficou marcada para reenvio."
+                        : $"{Path.GetFileName(path)} já está na biblioteca: {work.Title}.");
             });
 
         var choices = comics.Where(c => c.Work is null).GroupBy(c => LocalComicImporter.SeriesKey(c.Info.Series))
@@ -589,7 +594,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
     public Task ExportBackupAsync(string path) => RunFileTaskAsync("Backup", async () =>
     {
         await Task.Run(() => services.Backup.Export(path));
-        ShowSyncMessage(new SyncMessage("Backup", $"Backup salvo em {path}. Livros gerados e páginas de mangás e HQs não entram no arquivo, nem os originais importados."));
+        ShowSyncMessage(new SyncMessage("Backup", $"Backup salvo em {path}. Livros gerados e páginas de mangás e HQs não entram no arquivo, nem os originais importados e as imagens deles."));
     });
 
     public Task RestoreBackupAsync(string path) => RunFileTaskAsync("Restaurar backup", async () =>

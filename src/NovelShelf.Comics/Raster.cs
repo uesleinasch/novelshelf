@@ -25,6 +25,13 @@ internal sealed class Raster(int width, int height, int channels, byte[] data)
         return codec is null ? (0, 0) : (codec.Info.Width, codec.Info.Height);
     }
 
+    public static SKEncodedOrigin Origin(byte[] encoded)
+    {
+        using var stream = new SKMemoryStream(encoded);
+        using var codec = SKCodec.Create(stream);
+        return codec?.EncodedOrigin ?? SKEncodedOrigin.TopLeft;
+    }
+
     public static Raster? Decode(byte[] encoded, bool color)
     {
         using var stream = new SKMemoryStream(encoded);

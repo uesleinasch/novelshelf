@@ -31,14 +31,11 @@ public static class EpubWriter
               </rootfiles>
             </container>
             """, stamp);
-        Add(zip, "OEBPS/style.css", BaseCss + book.EffectiveStyle.ToCss(), stamp);
+        Add(zip, "OEBPS/style.css", BaseCss + book.Css, stamp);
 
         if (book.CoverJpeg is { } cover)
         {
-            var entry = zip.CreateEntry("OEBPS/cover.jpg", CompressionLevel.NoCompression);
-            entry.LastWriteTime = stamp;
-            using (var s = entry.Open())
-                s.Write(cover);
+            AddJpeg(zip, "OEBPS/cover.jpg", cover, stamp);
             Add(zip, "OEBPS/cover.xhtml", Page(book.Language, "Capa",
                 """<div class="cover"><img src="cover.jpg" alt="Capa"/></div>"""), stamp);
         }
@@ -48,6 +45,9 @@ public static class EpubWriter
             var chapter = book.Chapters[i];
             Add(zip, $"OEBPS/{ChapterFile(i)}", Page(book.Language, chapter.Title, book.ChapterBody(chapter)), stamp);
         }
+
+        foreach (var image in book.Images ?? [])
+            AddJpeg(zip, $"OEBPS/{image.Path}", image.Jpeg, stamp);
 
         Add(zip, "OEBPS/nav.xhtml", Nav(book), stamp);
         Add(zip, "OEBPS/toc.ncx", Ncx(book), stamp);
@@ -122,6 +122,9 @@ public static class EpubWriter
             spine.Append($"""<itemref idref="c{i + 1}"/>""").Append('\n');
         }
 
+        foreach (var (i, image) in (book.Images ?? []).Index())
+            manifest.Append($"""<item id="img{i + 1}" href="{image.Path}" media-type="image/jpeg"/>""").Append('\n');
+
         var modified = book.Modified.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
         var author = book.Author is null ? "" : $"<dc:creator>{Escape(book.Author)}</dc:creator>";
         var description = book.Description is null ? "" : $"<dc:description>{Escape(book.Description)}</dc:description>";
@@ -145,6 +148,14 @@ public static class EpubWriter
             {spine}</spine>
             </package>
             """;
+    }
+
+    private static void AddJpeg(ZipArchive zip, string path, byte[] jpeg, DateTimeOffset stamp)
+    {
+        var entry = zip.CreateEntry(path, CompressionLevel.NoCompression);
+        entry.LastWriteTime = stamp;
+        using var stream = entry.Open();
+        stream.Write(jpeg);
     }
 
     private static void Add(ZipArchive zip, string path, string content, DateTimeOffset stamp,

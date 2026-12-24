@@ -156,8 +156,8 @@ public sealed class AutoSyncService
                 SetStatus($"Convertendo e enviando {i + 1} de {pending.Count} ao {device.Name}: {work.Title}");
                 try
                 {
-                    await _services.Delivery.SendAsync(device, work);
-                    sent.Add(work.Title);
+                    var result = await _services.Delivery.SendAsync(device, work);
+                    sent.Add(result.MissingImages == 0 ? work.Title : $"{work.Title} (imagens faltando: {result.MissingImages})");
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
                 {
