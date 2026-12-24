@@ -7,18 +7,20 @@ public readonly record struct PanelBox(int Left, int Top, int Right, int Bottom)
     public long Area => (long)Width * Height;
 }
 
+public readonly record struct DetectedPanel(PanelBox Box, float Score);
+
 public interface IPanelRegionDetector
 {
     string Id { get; }
 
-    IReadOnlyList<PanelBox> Detect(byte[] pixels, int width, int height, int channels);
+    IReadOnlyList<DetectedPanel> Detect(byte[] pixels, int width, int height, int channels);
 }
 
 internal sealed class ColorPage(IPanelRegionDetector model, Raster color) : IPanelRegionDetector
 {
     public string Id => model.Id;
 
-    public IReadOnlyList<PanelBox> Detect(byte[] pixels, int width, int height, int channels) =>
+    public IReadOnlyList<DetectedPanel> Detect(byte[] pixels, int width, int height, int channels) =>
         width == color.Width && height == color.Height
             ? model.Detect(color.Data, color.Width, color.Height, color.Channels)
             : model.Detect(pixels, width, height, channels);
@@ -28,6 +30,8 @@ public sealed record PanelFrame(double Left, double Top, double Right, double Bo
 
 public sealed record PanelLayout(int Width, int Height, IReadOnlyList<PanelBox> Panels, IReadOnlyList<RowRange> Rows)
 {
+    public bool ModelInDoubt { get; init; }
+
     public double Coverage => Width * Height == 0 ? 0 : Panels.Sum(p => (double)p.Area) / ((double)Width * Height);
 }
 
@@ -43,6 +47,7 @@ internal static class PanelDetector
     private const double ModelBoxPad = 0.01;
     private const double MinFill = 0.3;
     private const int BackgroundTolerance = 48;
+    private const float SureScore = 0.75f;
 
     public static PanelLayout Detect(Raster page, bool rightToLeft, IPanelRegionDetector? model = null)
     {
@@ -54,15 +59,24 @@ internal static class PanelDetector
     private static PanelLayout? FromModel(Raster page, bool rightToLeft, IPanelRegionDetector model)
     {
         int width = page.Width, height = page.Height;
-        var boxes = model.Detect(page.Data, width, height, page.Channels)
-            .Select(b => new PanelBox(Math.Clamp(b.Left, 0, width), Math.Clamp(b.Top, 0, height),
-                Math.Clamp(b.Right, 0, width), Math.Clamp(b.Bottom, 0, height)))
-            .Where(b => b.Width >= MinSide * width && b.Height >= MinSide * height && b.Area >= MinArea * width * height)
+        var found = model.Detect(page.Data, width, height, page.Channels)
+            .Select(d => d with
+            {
+                Box = new PanelBox(Math.Clamp(d.Box.Left, 0, width), Math.Clamp(d.Box.Top, 0, height),
+                    Math.Clamp(d.Box.Right, 0, width), Math.Clamp(d.Box.Bottom, 0, height)),
+            })
+            .Where(d => d.Box.Width >= MinSide * width && d.Box.Height >= MinSide * height && d.Box.Area >= MinArea * width * height)
             .ToList();
-        if (boxes.Count == 0)
+        if (found.Count == 0)
             return null;
-        boxes.AddRange(Uncovered(page, boxes));
-        return Build(DropContained(boxes), rightToLeft, width, height);
+        var boxes = found.Select(d => d.Box).ToList();
+        var missed = Uncovered(page, boxes).ToList();
+        boxes.AddRange(missed);
+        return Build(DropContained(boxes), rightToLeft, width, height) with
+        {
+            // Conta também as caixas que o DropContained descarta: em 214 páginas de mangá medidas, elas apontam corte errado.
+            ModelInDoubt = missed.Count > 0 || found.Any(d => d.Score < SureScore),
+        };
     }
 
     private static IEnumerable<PanelBox> Uncovered(Raster page, List<PanelBox> boxes)

@@ -27,11 +27,37 @@ public sealed class CoverLoader(AppPaths paths)
         return _cache.GetOrAdd(key, _ => LoadCoreAsync(url, libraryId));
     }
 
+    public async Task<Bitmap?> LoadAsync(LibraryNovel work) =>
+        await Task.Run(() => ReadOwn(work.BookId)) ?? await LoadAsync(work.CoverUrl, work.Id);
+
+    private Bitmap? ReadOwn(string bookId)
+    {
+        try
+        {
+            return _files.TryReadOwn(bookId) is { } own ? Decode(own) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    public bool HasOwn(string bookId) => _files.HasOwn(bookId);
+
+    public void SaveOwn(string bookId, byte[] jpeg) => _files.SaveOwn(bookId, jpeg);
+
+    public void ForgetOwn(string bookId) => _files.ForgetOwn(bookId);
+
     public void Forget(long libraryId)
+    {
+        Refresh(libraryId);
+        _files.Forget(libraryId);
+    }
+
+    public void Refresh(long libraryId)
     {
         foreach (var key in _cache.Keys.Where(k => k.StartsWith($"lib:{libraryId}:", StringComparison.Ordinal)).ToList())
             _cache.TryRemove(key, out _);
-        _files.Forget(libraryId);
     }
 
     public void Store(long libraryId, byte[] image)
@@ -60,7 +86,7 @@ public sealed class CoverLoader(AppPaths paths)
         }
     }
 
-    private static Bitmap Decode(byte[] bytes)
+    public static Bitmap Decode(byte[] bytes)
     {
         using var stream = new MemoryStream(bytes);
         return Bitmap.DecodeToWidth(stream, 240);

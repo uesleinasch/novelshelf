@@ -431,6 +431,24 @@ public sealed class LandscapeTests
     }
 
     [Fact]
+    public void Boxes_in_a_chosen_order_are_not_sorted_again()
+    {
+        var chosen = new PageCuts
+        {
+            Panels = [new(0.1, 0.6, 0.9, 0.9), new(0.55, 0.1, 0.95, 0.45), new(0.05, 0.1, 0.45, 0.45)],
+            PanelsInReadingOrder = true,
+        };
+
+        var stored = PageCuts.FromJson(chosen.ToJson())!;
+        var plan = ComicPageProcessor.PlanPanels(Grid(), Options(PanelMode) with { RightToLeft = true }, stored)!;
+
+        Assert.Equal([new PanelBox(80, 720, 720, 1080), new PanelBox(440, 120, 760, 540), new PanelBox(40, 120, 360, 540)], plan.Panels);
+        Assert.Equal([0, 1, 2], stored.PanelOrder(rightToLeft: true));
+        Assert.DoesNotContain("Ordered", (chosen with { PanelsInReadingOrder = false }).ToJson());
+        Assert.NotEqual(ConvertedPageKey.Page(Grid(), chosen), ConvertedPageKey.Page(Grid(), chosen with { PanelsInReadingOrder = false }));
+    }
+
+    [Fact]
     public void Boxes_win_over_lines_in_panel_mode_and_are_ignored_by_bands()
     {
         var boxes = new PageCuts { Rows = [0.5], Columns = [new VerticalCut(0.5, 0.25)], Panels = [new(0, 0, 1, 1)] };
@@ -514,12 +532,32 @@ public sealed class LandscapeTests
 
     private sealed class FixedPanels(params PanelBox[] boxes) : IPanelRegionDetector
     {
+        public float Score { get; init; } = 0.9f;
+
         public string Id => "panels";
 
-        public IReadOnlyList<PanelBox> Detect(byte[] pixels, int width, int height, int channels) => boxes;
+        public IReadOnlyList<DetectedPanel> Detect(byte[] pixels, int width, int height, int channels) =>
+            boxes.Select(b => new DetectedPanel(b, Score)).ToList();
     }
 
     private static readonly ComicLayout AiPanelMode = PanelMode with { AiPanels = true };
+
+    [Fact]
+    public void Page_is_suspect_when_the_panel_model_is_unsure_or_missed_art()
+    {
+        var page = Page(800, 1200, c =>
+        {
+            c.DrawRect(40, 40, 720, 540, Fill(90));
+            c.DrawRect(40, 620, 720, 540, Fill(90));
+        });
+        PanelBox top = new(40, 40, 760, 580), bottom = new(40, 620, 760, 1160);
+        PageSuspicion Suspicion(IPanelRegionDetector model) =>
+            ComicPageProcessor.PlanPanels(page, Options(AiPanelMode) with { PanelModel = model })!.Suspicion;
+
+        Assert.Equal(PageSuspicion.None, Suspicion(new FixedPanels(top, bottom)));
+        Assert.Equal(PageSuspicion.ModelInDoubt, Suspicion(new FixedPanels(top, bottom) { Score = 0.7f }));
+        Assert.Equal(PageSuspicion.ModelInDoubt, Suspicion(new FixedPanels(top)));
+    }
 
     [Fact]
     public void Panel_model_splits_a_page_without_gutters()

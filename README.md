@@ -77,7 +77,7 @@ Os executáveis já trazem o runtime do .NET. Não é preciso instalar nada.
 4. **Enviar para o Kindle.** Conecte o Kindle no USB, desbloqueie a tela e clique em **Enviar**. O app gera o livro e copia para o aparelho.
 5. **Ejetar.** Clique em **Ejetar**, na biblioteca ou na página Kindle, e desconecte o cabo. Só depois de ejetar o Kindle atualiza a biblioteca.
    - **Linux:** usa o `gio`, como o gerenciador de arquivos (disco USB e MTP).
-   - **Windows:** usa o "Ejetar" do Explorer.
+   - **Windows:** usa o "Ejetar" do Explorer quando o Kindle aparece como disco. Em MTP não há o que ejetar: o app só avisa que o cabo pode sair.
 
 Na **Biblioteca**, os botões no canto superior direito trocam entre **lista** e **grade de capas**; o app lembra a escolha. Clique com o botão direito numa obra para baixar, enviar, gerar o livro ou remover sem abrir os detalhes.
 
@@ -87,15 +87,48 @@ Acima da lista ficam a busca por título ou autor e os filtros: tipo (novel ou q
 
 **Atualização automática.** Ao abrir o app (e, se quiser, a cada 1 a 24 horas), o NovelShelf procura capítulos novos das obras que você já baixou até o último capítulo e põe na fila. Uma obra só conta como "baixada até o fim" depois que um download chega ao último capítulo publicado; para obras adicionadas antes desta versão, clique em **Baixar** uma vez. Quando chegam capítulos novos, aparece um aviso no app e uma notificação do sistema no Linux. Também dá para buscar na hora: botão **Buscar capítulos novos** na Biblioteca. **Plugar e sincronizar.** Ao plugar o cabo (ou ao abrir o app com o Kindle já plugado), o app busca capítulos novos, converte e envia todas as obras com novidades, sem nenhum clique. A página **Kindle** mostra em que passo está ("Convertendo e enviando 2 de 5…"), e no fim chega a notificação "X obras enviadas, pode ejetar". O app nunca ejeta sozinho: o botão de ejetar continua manual. Mangás e HQs também entram na atualização; as páginas já convertidas ficam em cache, então o envio só processa o que é novo. As duas opções vêm ligadas e podem ser desligadas na página **Kindle** (**Enviar ao conectar o Kindle** e **Incluir mangás e HQs**).
 
+**Título, autor e capa.** Clique com o botão direito na obra e escolha **Editar detalhes…** (ou use o botão nos detalhes dela). Vale para novels, quadrinhos e arquivos do PC. O que veio da fonte continua guardado: campo vazio volta ao original, **Capa original** tira a capa escolhida, e baixar capítulos ou trocar o arquivo não apaga a edição. A capa pode ser JPG, PNG ou WebP e é reduzida ao tamanho da tela do Kindle. O livro continua sendo o mesmo para o Kindle: uma obra já enviada fica marcada como "Reenviar ao Kindle", e o próximo envio substitui o arquivo sem perder a posição de leitura.
+
 **Volumes.** Obra muito longa fica pesada e lenta no Kindle. Nos detalhes da obra, em **Dividir em volumes**, escolha quantos capítulos vão em cada volume (0 = um livro só). Cada volume vira um arquivo próprio, como `Título — Vol. 03 (cap. 201–300)`. A capa de cada volume ganha uma faixa com "VOL. 03" na parte de baixo, para diferenciar os volumes também na grade de capas do Kindle. Quando saem capítulos novos, só o último volume é gerado e enviado de novo; os anteriores ficam como estão no Kindle. Se você mudar a divisão de uma obra já enviada, no próximo envio o app apaga do Kindle os arquivos antigos dela (só os da pasta `NovelShelf`) e manda os volumes novos. Vale para novels e quadrinhos.
 
 **Estilo do livro.** Na página **Kindle**, em *Estilo dos livros*, você ajusta o recuo da primeira linha, o espaço entre parágrafos, o alinhamento (justificado ou à esquerda) e o título dos capítulos (como no site, só "Capítulo N" ou sem título). A prévia mostra o resultado na hora. Cada novel pode ter um estilo próprio: botão **Estilo do livro** nos detalhes dela. Ao mudar o estilo de uma obra já enviada, ela aparece como "Reenviar ao Kindle"; basta enviar de novo.
+
+**Limpeza de texto.** Alguns sites colam avisos no meio do capítulo. Na mesma tela do estilo da novel (ou do livro importado), em *Limpeza de texto*, escreva uma regra por linha: todo parágrafo que tiver aquele texto sai do livro, sem diferença entre maiúsculas e minúsculas. Entre barras, a regra é uma expressão regular (`/^Leia em .*$/`). **Contar parágrafos removidos** mostra quantos cada regra tira antes de você salvar. A limpeza só acontece ao gerar o livro: o texto baixado fica inteiro na biblioteca, e apagar a regra traz tudo de volta. Um capítulo que ficaria vazio sai sem limpeza. Mudar as regras de uma obra já enviada marca ela como "Reenviar ao Kindle". O app já tira sozinho os avisos de doação e de venda de capítulos do Illusia; livros do Illusia enviados antes disso só ficam limpos quando forem gerados de novo.
 
 **Reenviar.** Para mandar de novo algo que o app já considera enviado (um livro apagado no Kindle, um arquivo que chegou com defeito), clique com o botão direito na obra e escolha **Reenviar ao Kindle…**. Dá para marcar a obra inteira, um pacote de capítulos (do capítulo X ao Y; vão de novo os volumes que têm esses capítulos, ou o livro todo se a obra não for dividida) ou volumes específicos. Só marca: o reenvio acontece no próximo **Enviar** ou ao conectar o Kindle, se o envio automático estiver ligado. Nada é apagado do Kindle; o arquivo é substituído no lugar e a posição de leitura fica. Tamanho e tipo da letra continuam no menu *Aa* do próprio Kindle.
 
 A lista mostra, para cada novel, quantos capítulos estão no PC e quantos já estão no Kindle. Por exemplo: *"Kindle tem 120 capítulos — 15 novos para enviar"*.
 
 O botão **Gerar livro** cria o EPUB e o AZW3 sem enviar, para usar em outros leitores. **Abrir pasta** mostra onde os arquivos ficam.
+
+### Livros do seu PC
+
+**Importar arquivo**, na Biblioteca, aceita livros em TXT, EPUB, DOCX ou PDF e quadrinhos em CBZ, CBR ou PDF, vários de uma vez.
+
+Um **TXT**, **EPUB** ou **DOCX** passa a funcionar como uma novel: gera EPUB e AZW3, vai para o Kindle, divide em volumes e aceita estilo próprio.
+
+- **Capítulos do TXT:** uma linha como "Capítulo 3", "Chapter 3 - Título", "Parte II" ou "Prólogo" começa um capítulo. Sem essas linhas, um texto longo é dividido em partes.
+- **Codificação do TXT:** UTF-8, UTF-16 com BOM ou Windows-1252.
+- **EPUB:** capítulos vêm do sumário do livro; título, autor, sinopse, idioma e capa também são lidos. O texto usa o **Estilo do livro**: fontes e CSS do EPUB e links internos ficam de fora. As imagens do texto entram, reduzidas ao tamanho da tela do Kindle; SVG e imagem ilegível ficam de fora (o app avisa quantas). Tabelas viram uma linha de texto por linha. EPUB com DRM não é aceito.
+- **DOCX:** os títulos do Word (Título 1, Título 2...) viram capítulos; sem eles valem as regras do TXT. Título e autor vêm das propriedades do documento. Imagens e tabelas seguem as regras do EPUB, e cada nota de rodapé vai para o fim do capítulo que a cita. Ficam de fora o sumário do Word, cabeçalho, rodapé, comentários, gráficos, SmartArt e a numeração automática dos títulos; equações viram texto corrido. O formato antigo (.doc) e arquivos com senha não são aceitos: salve como DOCX sem senha.
+- **O arquivo original não é alterado.** O app guarda uma cópia do TXT, do EPUB ou do DOCX em `locais/`. Importar o mesmo arquivo de novo abre a obra que já existe.
+- **Trocar arquivo:** saiu uma versão corrigida do livro? Clique com o botão direito na obra e escolha **Trocar arquivo…**. O texto novo entra na mesma obra, e o próximo envio substitui o livro no Kindle. Título, autor, capa, estilo e divisão em volumes não mudam; autor, sinopse e capa só são preenchidos se faltavam. O arquivo novo pode ser de outro formato (TXT, EPUB, DOCX ou PDF com texto). Quadrinhos não têm essa opção, porque uma obra pode juntar vários arquivos.
+
+Um **CBZ** ou **CBR** segue o caminho dos quadrinhos: corte, quadro a quadro e volumes.
+
+- **Uma série, uma obra.** Os arquivos da mesma série entram na mesma obra, em ordem (Vol 2 antes de Vol 10). O nome vem do `ComicInfo.xml` ou do nome do arquivo, e dá para corrigir antes de importar.
+- **Capítulos:** cada arquivo é um capítulo. Se ele tiver várias pastas com imagens, cada pasta é um capítulo.
+- **Volume novo depois:** importe com o mesmo nome de série. Se ele entrar antes do que já foi enviado, os volumes afetados são marcados para reenvio.
+- **Páginas:** são copiadas sem alteração para `comics/`. O arquivo em si não é guardado.
+- **CBR:** aceita RAR4 e RAR5, sólidos ou não. Com senha ou dividido em partes, o app avisa e não importa.
+
+Um **PDF** pode entrar de dois jeitos. O app sugere um pelo conteúdo e você confirma antes de importar:
+
+- **Como texto:** vira um livro, um por arquivo, que segue as regras do TXT. Linhas, hifens de fim de linha e parágrafos cortados entre páginas são juntados; cabeçalho, rodapé e número de página que se repetem saem. Os capítulos vêm dos marcadores do PDF ou de linhas como "Capítulo 3". As imagens ficam de fora (o app avisa quantas), e tabelas e colunas podem sair fora de ordem.
+- **Como páginas:** cada página vira uma imagem (até 3000 px no lado maior) e segue as mesmas regras de série do CBZ e do CBR. É o caminho para HQ e livro escaneado. Um PDF com mais de 50 páginas é dividido em capítulos de 50.
+- **Trocar o jeito:** um PDF já importado abre a obra que existe. Para importar do outro jeito, remova a obra antes.
+- **Limites:** até 5000 páginas, sem senha. O PDF só é guardado em `locais/` quando entra como texto.
+- **Livro grande demais:** se o app avisar que há páginas demais para um arquivo só, use **Dividir em volumes**.
 
 ### Onde ficam os dados
 
@@ -110,10 +143,20 @@ Dentro dela:
 |---|---|
 | `library.db` | a biblioteca |
 | `books/` | EPUB e AZW3 gerados |
-| `covers/` | capas |
-| `comics/` | páginas originais dos quadrinhos baixados e, em `comics/<obra>/cache/`, as páginas já convertidas |
+| `covers/` | capas, inclusive as que você escolheu |
+| `comics/` | páginas originais dos quadrinhos baixados ou importados e, em `comics/<obra>/cache/`, as páginas já convertidas |
+| `locais/` | cópia dos TXT, EPUB, DOCX e PDF de texto que você importou e as imagens do texto |
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |
+| `flaresolverr/` | FlareSolverr e o navegador dele, se você ativou as fontes com Cloudflare |
 | `settings.json` | modelo do Kindle e preferências |
+
+### Backup e troca de PC
+
+Em **Biblioteca**, o botão **Backup** exporta um `.zip` com o banco, as capas e as configurações. O mesmo arquivo serve no Linux e no Windows. Os livros continuam com a mesma identidade, então reenviar ao Kindle substitui em vez de duplicar.
+
+- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs, os originais importados (`locais/`; o texto deles está no banco, mas as imagens não: o livro sai com `[imagem]` no lugar até você importar o mesmo arquivo de novo) e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar. Para um quadrinho importado, basta importar os mesmos CBZ de novo: as páginas voltam para a obra.
+- **Restaurar** troca a biblioteca inteira, não junta as duas. O app fecha e conclui a troca quando você abrir de novo.
+- Antes da troca, a biblioteca atual é salva em `antes-da-restauracao-<data>.zip`, na pasta de dados. Para desfazer, restaure esse arquivo. Essas cópias não são apagadas sozinhas.
 
 ## Mangás, manhwas e HQs
 
@@ -160,6 +203,17 @@ A tela mostra todas as opções que a extensão oferece (chaves, listas, textos)
 
 Na primeira vez o servidor baixa o navegador que ele usa (Chromium, cerca de 245 MB; ocupa uns 530 MB no disco). Ele só liga quando você pede o login e desliga quando o app fecha. Sites com verificação do Cloudflare costumam barrar esse navegador.
 
+### Fontes com verificação do Cloudflare
+
+Alguns sites só abrem depois de uma verificação de navegador. Em **Gerenciar fontes**, o cartão **Fontes com verificação do Cloudflare** instala o [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr), que faz essa verificação com um Chrome próprio e entrega o resultado ao servidor de mangás.
+
+- **Vem desligado.** Nada é baixado até você clicar em **Baixar e ativar** (263 MB no Linux, 378 MB no Windows; ocupa cerca de 750 MB no disco). Para desinstalar, desligue a opção, feche o app e apague a pasta `flaresolverr/`.
+- **Linux:** precisa do programa **Xvfb** (`sudo apt install xvfb` no Ubuntu, Debian e Mint).
+- **Só neste PC:** ele escuta em `127.0.0.1`, numa porta livre, e sobe e fecha junto com o app. Se o app morrer, ele e o Chrome dele também são encerrados.
+- **Se ele falhar,** as fontes comuns continuam funcionando. O cartão mostra o erro e o botão **Tentar de novo**.
+- **Sem hash fixo:** o SHA-256 do pacote é conferido, mas o FlareSolverr baixa sozinho o `chromedriver` do Google, e o app não tem como conferir esse arquivo. É a única exceção do projeto.
+- **Não é garantia:** o Cloudflare muda com frequência, e um site pode continuar barrando.
+
 ### O servidor de mangás
 
 - Ele sobe sozinho quando o NovelShelf abre (se o suporte a mangás estiver ativado) e fecha quando o app fecha.
@@ -190,7 +244,7 @@ Na primeira vez o servidor baixa o navegador que ele usa (Chromium, cerca de 245
   O ajuste fica salvo para aquela obra, e Converter e Enviar passam a usá-lo. Trocar o formato de uma obra já enviada muda o número de telas, e o marcador de leitura vai parar em outro ponto; o app avisa antes de salvar.
 - **Faixas deitadas** (para HQ com letra pequena no Kindle de 6"): cada faixa de quadros vira uma tela para ler com o Kindle deitado, então a letra fica maior. O livro continua em pé, porque a imagem já vai girada; você escolhe o lado do giro. O corte é nos espaços lisos (brancos ou pretos) entre as faixas. Faixas baixas vizinhas dividem uma tela, e faixa alta demais vai em dois pedaços com sobra. Os dois limites são ajustáveis. Quando não há espaço reto entre as faixas (calha inclinada, quadro torto), o app procura os quadros um a um e corta entre as linhas de quadros. Se nem assim achar, a página vai em pedaços iguais com sobra. Página de um quadro só (splash) vai inteira. Dá para mostrar a página inteira antes dos pedaços. O app nunca escolhe esse modo sozinho.
 - **Quadro a quadro** (Kindle em pé): cada quadro vira uma tela, na ordem de leitura (da direita para a esquerda em mangá). A letra fica 2 a 3 vezes maior, e a página rende mais telas. Quadro pequeno é ampliado no máximo 3 vezes para não borrar. Página de um quadro só vai inteira, e página em que o app não acha os quadros também vai inteira e entra na lista de suspeitas. O app nunca escolhe esse modo sozinho.
-- **Corte manual:** nas faixas deitadas e no quadro a quadro, **Editar corte** (ou um clique no preview) abre o editor da página. A lista começa só com as páginas suspeitas: sem calha clara, com pedaço minúsculo ou com pedaço gigante. A barra do topo tem as formas: arraste uma para a página, ou clique nela para pôr no meio. No quadro a quadro, cada quadro é uma caixa verde, numerada na ordem de leitura (da direita para a esquerda em mangá): os quadros achados sozinhos já vêm como caixas, arraste a caixa para mover, as bordas e cantos para mudar o tamanho, e **▭ Quadro** cria uma nova. Cada caixa vira uma tela. Nas faixas deitadas, **― Linha** cria uma linha horizontal, e cada faixa entre duas linhas vira uma tela. Delete (ou **Apagar**) apaga a forma selecionada; ← → ou PgUp PgDn trocam de página. O ajuste é salvo na hora, por página e em fração da página, então vale para qualquer modelo de Kindle e continua depois de reconverter ou baixar de novo. **Voltar ao automático** apaga o ajuste da página. Remover a obra apaga o corte junto.
+- **Corte manual:** nas faixas deitadas e no quadro a quadro, **Editar corte** (ou um clique no preview) abre o editor da página. A lista começa só com as páginas suspeitas: sem calha clara, com pedaço minúsculo, com pedaço gigante ou em que a IA de quadros ficou em dúvida. A barra do topo tem as formas: arraste uma para a página, ou clique nela para pôr no meio. No quadro a quadro, cada quadro é uma caixa verde, numerada na ordem de leitura (da direita para a esquerda em mangá): os quadros achados sozinhos já vêm como caixas, arraste a caixa para mover, as bordas e cantos para mudar o tamanho, e **▭ Quadro** cria uma nova. Cada caixa vira uma tela. Se a ordem sair errada, clique em **Definir ordem** e depois nos quadros, na sequência de leitura. Nas faixas deitadas, **― Linha** cria uma linha horizontal, e cada faixa entre duas linhas vira uma tela. Delete (ou **Apagar**) apaga a forma selecionada; Ctrl+Z desfaz e Ctrl+Y refaz enquanto o editor estiver aberto; ← → ou PgUp PgDn trocam de página. O ajuste é salvo na hora, por página e em fração da página, então vale para qualquer modelo de Kindle e continua depois de reconverter ou baixar de novo. **Voltar ao automático** apaga o ajuste da página. Remover a obra apaga o corte junto.
 - **Não cortar balões de fala (IA local):** nas faixas deitadas e no quadro a quadro, uma chave por obra liga um modelo de IA que acha os balões e o texto da página. Nas faixas, o corte desvia do balão em vez de passar no meio dele. No quadro a quadro, o quadro cresce para incluir o balão que vaza para fora e o texto solto perto dele. O modelo roda no computador, sem internet, e leva cerca de 0,1 s por página; na primeira vez o app baixa 11 MB (detector da ogkalu, licença Apache-2.0) e confere o SHA-256. No editor, os balões achados aparecem tracejados em laranja. Corte manual não é mexido.
 - **Achar quadros com IA local:** nas faixas deitadas e no quadro a quadro, outra chave por obra troca a busca pelas calhas por um modelo de IA treinado em HQ e mangá. Ele acha quadro colado, de borda escura e em página sem calha branca, onde a busca pelas calhas junta vários quadros num só. Arte que fica fora de todos os quadros achados vira um quadro extra, para nada sumir do livro; se o modelo não acha nenhum quadro, a página volta para as calhas. O modelo recebe a página colorida (acerta mais em página escura), roda no computador e leva cerca de 0,1 s por página; na primeira vez o app baixa 10 MB (YOLOv13n do projeto BDReader, licença Apache-2.0) e confere o SHA-256. No editor, os quadros achados viram as caixas editáveis.
 - **Cache de páginas convertidas:** Converter e Enviar guardam cada página já ajustada na pasta da obra e reaproveitam na próxima vez, então capítulo novo só converte o que é novo. Editar as linhas de corte de uma página reconverte só aquela página. Salvar ajustes diferentes ou trocar o modelo do Kindle limpa o cache da obra. A tela **Ajustar corte** mostra o tamanho do cache e tem o botão **Limpar cache**. Remover a obra apaga o cache junto.
@@ -201,9 +255,26 @@ Na primeira vez o servidor baixa o navegador que ele usa (Chromium, cerca de 245
 - **Formato.** O Kindle não lê EPUB copiado pelo cabo. O NovelShelf envia **AZW3**. O EPUB fica no PC como cópia universal.
 - **Conexão.** Kindles antigos aparecem como **disco USB**. O Paperwhite de 11ª geração em diante usa **MTP**.
   - **Linux:** os dois funcionam. O MTP passa pelo `gvfs` (`gio`), o mesmo que o GNOME Arquivos usa. Se o Kindle não for encontrado, abra-o uma vez no gerenciador de arquivos e clique em **Procurar Kindle**.
-  - **Windows:** hoje só disco USB. MTP no Windows está no [roadmap](#roadmap).
+  - **Windows:** disco USB e MTP, este pelo WPD, o mesmo que o Explorer usa. **O MTP no Windows está escrito, mas ainda não foi testado com um Kindle de verdade**; o [roteiro de teste](#testar-o-kindle-no-windows) está abaixo.
 - **Substituição.** O arquivo no Kindle tem nome fixo por novel (`<fonte>-<slug>.azw3`, por exemplo `novelmania-overgeared.azw3`) e o mesmo ASIN em todas as versões, então reenviar troca o livro em vez de duplicar.
 - **Capa.** Livros copiados pelo cabo não ganham capa da Amazon. O app grava a miniatura em `system/thumbnails/thumbnail_<ASIN>_EBOK_portrait.jpg`, o mesmo truque do Calibre. Se a pasta não estiver acessível (alguns modelos em MTP), o livro funciona normalmente, só que sem capa na grade.
+
+### Testar o Kindle no Windows
+
+Roteiro para quem tem um Kindle de 11ª geração (ou mais novo) e um PC com Windows. Use um livro de teste e tenha espaço livre para duas cópias dele no aparelho.
+
+1. Feche o Calibre e outros programas que usam o Kindle. Conecte o cabo e desbloqueie a tela.
+2. Abra o Explorer e veja como o Kindle aparece:
+   - **Com letra de unidade** (por exemplo `E:`): é disco USB. Na página **Kindle**, o app deve mostrar "(USB)".
+   - **Sem letra**, em "Este Computador", com "Internal Storage" dentro: é MTP. O app deve mostrar "(MTP)".
+3. Envie um livro. Ele deve aparecer em `documents/NovelShelf`, sem nenhum arquivo `.part` ao lado.
+4. Ejete pelo app, tire o cabo e abra o livro no Kindle. Em MTP o livro chega com o nome terminado em `.part` e é renomeado no fim: **confirme que ele aparece na biblioteca e abre**. Veja também se a capa apareceu.
+5. Avance algumas páginas, conecte de novo, baixe mais um capítulo e reenvie. Deve continuar um livro só, na mesma posição de leitura.
+6. Com um livro grande, tire o cabo no meio do envio. O app deve mostrar um erro e continuar aberto, e a versão antiga deve abrir no Kindle. Reconecte e envie outra vez.
+7. Conecte com a tela bloqueada: o app pode não achar o Kindle. Desbloqueie e espere até 15 segundos, ou clique em **Procurar Kindle**.
+8. Conecte um celular Android junto: ele não pode aparecer no app.
+
+Se algo falhar, abra uma issue com o modelo, a versão do firmware, "USB" ou "MTP" e a mensagem de erro.
 
 ## Arquitetura
 
@@ -237,7 +308,7 @@ tests/
 | `BookExporter` | Monta o EPUB e o AZW3 com ID estável. |
 | `EpubWriter` | EPUB 3 com sumário (`nav` + `ncx`) e saída determinística. |
 | `MobiBook` | Escritor AZW3/KF8: PalmDB, cabeçalhos MOBI/EXTH, esqueleto e fragmentos, NCX, FDST e capa. |
-| `KindleLocator` / `KindleSender` | Acham o Kindle (disco ou MTP via `gio`) e copiam o livro, substituindo o anterior. |
+| `KindleLocator` / `KindleSender` | Acham o Kindle (disco, MTP via `gio` no Linux ou via WPD no Windows) e copiam o livro, substituindo o anterior. |
 | `IComicProvider` | Contrato de quadrinhos: fontes, explorar/buscar, detalhes, capítulos e páginas. |
 | `SuwayomiInstaller` / `SuwayomiServer` | Baixam Java e Suwayomi com checksum fixo, sobem o servidor em `127.0.0.1` e o encerram junto com o app. |
 | `SuwayomiClient` | Cliente GraphQL do Suwayomi: repositório do Project Nox, extensões, opções e WebView de login das fontes e implementação do `IComicProvider`. |
@@ -300,6 +371,9 @@ NOVELSHELF_DUMP_DIR=/tmp/azw3 dotnet test   # grava AZW3 de exemplo para inspeci
 # servidor de mangás de verdade: instala na pasta (se preciso), baixa um capítulo
 # do HQ Now! e do Akaito, converte e grava os AZW3 e amostras das páginas
 NOVELSHELF_SUWAYOMI_ROOT=/tmp/suwayomi NOVELSHELF_DUMP_DIR=/tmp/azw3 dotnet test
+
+# FlareSolverr de verdade: instala na pasta (se preciso), abre uma página local e confere que nada sobra
+NOVELSHELF_FLARESOLVERR_ROOT=/tmp/flaresolverr dotnet test
 ```
 
 ## Uso responsável
@@ -315,18 +389,18 @@ NOVELSHELF_SUWAYOMI_ROOT=/tmp/suwayomi NOVELSHELF_DUMP_DIR=/tmp/azw3 dotnet test
 ## Limitações conhecidas
 
 - **Total de capítulos no Novel Mania.** A página da novel só lista o primeiro volume (o resto vem de uma API que o `robots.txt` do site bloqueia), então o app não mostra o total do site, só quantos capítulos você já baixou. O download não é afetado: ele segue o link "próximo capítulo" e passa por todos os volumes.
-- **Windows + Kindle em MTP** (Paperwhite 11ª geração em diante) ainda não é suportado. No Windows, só Kindles que aparecem como unidade de disco.
+- **Windows + Kindle em MTP** (Paperwhite 11ª geração em diante) ainda não foi testado num aparelho real. Um envio em andamento por MTP não pode ser interrompido pelo app, e o Kindle precisa de espaço para a versão nova e a antiga ao mesmo tempo.
 - O AZW3 ainda não foi testado em todos os modelos de Kindle. Se algo aparecer errado, abra uma issue com o modelo e a versão do firmware.
 - O texto vai sem compressão PalmDoc. O arquivo fica maior, mas a leitura não muda.
 - Imagens dentro dos capítulos de novel são descartadas. Só a capa é usada.
 - Quadrinhos:
   - Cada obra vira **um** AZW3 com todos os capítulos baixados. Séries muito longas geram arquivos grandes, e a conversão refaz todas as páginas a cada envio.
-  - Sites que exigem login ou que passam pelo Cloudflare podem não funcionar, porque o WebView do Suwayomi fica desligado.
+  - Sites que exigem login ou que passam pelo Cloudflare podem não funcionar, mesmo com o FlareSolverr ligado.
   - O controle do servidor no Windows (Job Object) foi escrito, mas ainda não foi testado num Windows real.
 
 ## Roadmap
 
-- [ ] MTP no Windows (WPD)
+- [ ] Testar o MTP no Windows com um Kindle real
 - [ ] Mais sites de novels
 - [ ] Login e Cloudflare nas fontes de quadrinhos
 - [ ] Compressão PalmDoc no AZW3
@@ -340,5 +414,5 @@ Veja o [CONTRIBUTING.md](CONTRIBUTING.md), que traz o fluxo de branches (`main` 
 - Código sob licença [MIT](LICENSE).
 - Escritor AZW3 baseado em [leotaku/mobi](https://github.com/leotaku/mobi) (MIT). Detalhes em [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - Página de quadrinho no AZW3 inspirada no [kojirou](https://github.com/leotaku/kojirou) (MIT).
-- O suporte a mangás baixa, na hora da ativação, o [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) (MPL-2.0) e o [Eclipse Temurin](https://adoptium.net) 21 (GPLv2 com Classpath Exception). As extensões do [Project Nox](https://github.com/ProjectNox-org/manga-extensoes) (AGPL-3.0) rodam dentro do Suwayomi, em outro processo.
+- O suporte a mangás baixa, na hora da ativação, o [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) (MPL-2.0) e o [Eclipse Temurin](https://adoptium.net) 21 (GPLv2 com Classpath Exception). O [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) (MIT) só é baixado se você ativar as fontes com Cloudflare. As extensões do [Project Nox](https://github.com/ProjectNox-org/manga-extensoes) (AGPL-3.0) rodam dentro do Suwayomi, em outro processo.
 - Referências do formato: [MobileRead Wiki (MOBI/KF8)](https://wiki.mobileread.com/wiki/KF8) e o código do [Calibre](https://github.com/kovidgoyal/calibre).

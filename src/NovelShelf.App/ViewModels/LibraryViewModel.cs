@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -7,6 +8,7 @@ using NovelShelf.App.Services;
 using NovelShelf.Core.Books;
 using NovelShelf.Core.Comics;
 using NovelShelf.Core.Downloading;
+using NovelShelf.Core.Import;
 using NovelShelf.Core.Library;
 using NovelShelf.Devices;
 
@@ -30,6 +32,7 @@ public sealed partial class LibraryItemViewModel : ViewModelBase
     public string SiteName { get; }
 
     public bool IsComic => Novel.Kind == WorkKind.Comic;
+    public bool CanReplaceFile => Novel.IsLocal && !IsComic;
 
     [ObservableProperty]
     private bool _rightToLeft;
@@ -54,7 +57,8 @@ public sealed partial class LibraryItemViewModel : ViewModelBase
     public double QueueMaximum => Math.Max(1, Job?.Requested ?? 1);
     public double QueueValue => Job?.Done ?? 0;
 
-    public string Progress => Novel.RemoteChapterCount is { } total
+    public string Progress => Novel.IsLocal ? $"{Novel.DownloadedChapters} capítulos"
+        : Novel.RemoteChapterCount is { } total
         ? $"{Novel.DownloadedChapters} de {total} capítulos baixados"
         : $"{Novel.DownloadedChapters} capítulos baixados";
 
@@ -96,7 +100,7 @@ public sealed partial class LibraryItemViewModel : ViewModelBase
                 ? "Reenviar ao Kindle"
                 : "Kindle em dia";
 
-    private async Task LoadCoverAsync(CoverLoader covers) => Cover = await covers.LoadAsync(Novel.CoverUrl, Novel.Id);
+    private async Task LoadCoverAsync(CoverLoader covers) => Cover = await covers.LoadAsync(Novel);
 }
 
 public sealed partial class LibraryViewModel(AppServices services, KindleViewModel kindle, Action<long> openLayout) : ViewModelBase
@@ -110,7 +114,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
     public static IReadOnlyList<Choice<WorkKind?>> KindOptions { get; } =
     [
         new("Todos os tipos", null),
-        new("Novels", WorkKind.Novel),
+        new("Novels e livros", WorkKind.Novel),
         new("Mangás e HQs", WorkKind.Comic),
     ];
 
@@ -171,9 +175,8 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         SearchText = "";
     }
 
-    public string SiteNameFor(LibraryNovel novel) => novel.Kind == WorkKind.Comic
-        ? novel.SourceName ?? novel.SourceId
-        : services.Sources.All.FirstOrDefault(s => s.Id == novel.SourceId)?.Name ?? novel.SourceId;
+    public string SiteNameFor(LibraryNovel novel) => novel.SourceName
+        ?? services.Sources.All.FirstOrDefault(s => s.Id == novel.SourceId)?.Name ?? novel.SourceId;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(DownloadDescription), nameof(ExportHeader), nameof(ExportDescription), nameof(ExportButton))]
@@ -188,7 +191,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
 
     public string ExportDescription => Selected?.IsComic == true
         ? $"Corta as margens e ajusta as páginas à tela do {services.KindleProfile.Name}. Troque o modelo na página Kindle."
-        : "Gera EPUB e AZW3 com todos os capítulos baixados.";
+        : "Gera EPUB e AZW3 com todos os capítulos salvos no PC.";
 
     public string ExportButton => Selected?.IsComic == true ? "Converter" : "Gerar livro";
 
@@ -197,10 +200,13 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand), nameof(SendToKindleCommand), nameof(ExportCommand), nameof(RemoveCommand), nameof(EjectKindleCommand), nameof(AdjustLayoutCommand))]
-    [NotifyCanExecuteChangedFor(nameof(SendItemToKindleCommand), nameof(ExportItemCommand), nameof(RemoveItemCommand), nameof(ResendItemCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendItemToKindleCommand), nameof(ExportItemCommand), nameof(RemoveItemCommand), nameof(ResendItemCommand), nameof(ReplaceFileItemCommand), nameof(EditItemCommand))]
     private bool _isBusy;
 
     public Func<ResendViewModel, Task<bool>>? ConfirmResend { get; set; }
+    public Func<IReadOnlyList<SeriesChoice>, Task<bool>>? ConfirmSeries { get; set; }
+    public Func<LibraryNovel, Task<string?>>? ChooseReplacement { get; set; }
+    public Func<EditWorkViewModel, Task<bool>>? EditDetails { get; set; }
 
     [ObservableProperty]
     private bool _isGridView = services.Settings.LibraryGrid;
@@ -324,9 +330,9 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         {
             var export = await services.Delivery.ExportAsync(item.Novel, ComicProgress(item));
             var formats = export.Books[0].EpubPath is null ? "AZW3" : "EPUB e AZW3";
-            Success(item.IsComic ? "Convertido" : "Livro gerado", export.Books.Count == 1
+            Success(item.IsComic ? "Convertido" : "Livro gerado", (export.Books.Count == 1
                 ? $"{formats} com {export.TotalChapters} capítulos em {services.Paths.Books}"
-                : $"{export.Books.Count} volumes ({formats}) com {export.TotalChapters} capítulos em {services.Paths.Books}");
+                : $"{export.Books.Count} volumes ({formats}) com {export.TotalChapters} capítulos em {services.Paths.Books}") + MissingImages(export.MissingImages));
         });
     }
 
@@ -343,9 +349,12 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
             Refresh(item);
             var what = result.Volumes == 1 ? "1 livro" : $"{result.Volumes} volumes";
             var removed = result.Removed.Count == 0 ? "" : $" Arquivos antigos removidos: {string.Join(", ", result.Removed)}.";
-            Success("Enviado", $"{what} ({result.ChapterCount} capítulos) em {device.Name}: {result.TargetFolder}.{removed} Ejete o Kindle para ele atualizar a biblioteca.");
+            Success("Enviado", $"{what} ({result.ChapterCount} capítulos) em {device.Name}: {result.TargetFolder}.{removed} Ejete o Kindle para ele atualizar a biblioteca.{MissingImages(result.MissingImages)}");
         });
     }
+
+    private static string MissingImages(int count) => count == 0 ? ""
+        : $" (Imagens do texto que não estão neste PC: {count}. Importe o arquivo original de novo para repor.)";
 
     private Progress<ComicExportProgress>? ComicProgress(LibraryItemViewModel item) => !item.IsComic ? null : new(p =>
     {
@@ -407,7 +416,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         {
             if (!kindle.IsConnected)
                 await kindle.DetectAsync();
-            Success("Kindle ejetado", await kindle.EjectSelectedAsync());
+            Success("Pode desconectar", await kindle.EjectSelectedAsync());
         });
     }
 
@@ -426,9 +435,19 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         var item = Selected!;
         services.Downloads.Queue.Remove(item.Novel.Id);
         services.Library.DeleteNovel(item.Novel.Id);
-        services.Covers.Forget(item.Novel.Id);
-        if (item.IsComic && Directory.Exists(services.ComicDownloader.ChapterRoot(item.Novel.Id)))
-            Directory.Delete(services.ComicDownloader.ChapterRoot(item.Novel.Id), recursive: true);
+        try
+        {
+            services.Covers.Forget(item.Novel.Id);
+            services.Covers.ForgetOwn(item.Novel.BookId);
+            if (item.IsComic && Directory.Exists(services.ComicDownloader.ChapterRoot(item.Novel.Id)))
+                Directory.Delete(services.ComicDownloader.ChapterRoot(item.Novel.Id), recursive: true);
+            if (item.Novel.IsLocal)
+                services.Importer.Forget(item.Novel);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ShowSyncMessage(new SyncMessage("Obra removida", $"Alguns arquivos dela ficaram no disco: {e.Message}", IsError: true));
+        }
         Reload();
     }
 
@@ -485,6 +504,210 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         ShowSyncMessage(new SyncMessage("Capítulos novos", count == 0
             ? "Nenhuma obra para atualizar. Só entram as obras já baixadas até o último capítulo."
             : $"Procurando capítulos novos em {count} obras. Acompanhe na página Downloads."));
+    }
+
+    [ObservableProperty]
+    private bool _isFileTaskRunning;
+
+    public Task ImportFilesAsync(IReadOnlyList<string> paths) => RunHoldingAsync("Importar arquivo", () => ImportAsync(paths));
+
+    [RelayCommand(CanExecute = nameof(CanReplaceFile))]
+    private async Task ReplaceFileItemAsync(LibraryItemViewModel item)
+    {
+        Selected = item;
+        if (ChooseReplacement is null || await ChooseReplacement(item.Novel) is not { } path)
+            return;
+        await RunHoldingAsync("Trocar arquivo", async () =>
+        {
+            var name = Path.GetFileName(path);
+            ShowSyncMessage(new SyncMessage("Trocando arquivo", name));
+            var (work, replaced, skippedImages) = await Task.Run(() => services.Importer.Replace(item.Novel.Id, path));
+            services.Covers.Refresh(work.Id);
+            Reload(work.Id);
+            ShowSyncMessage(new SyncMessage("Trocar arquivo", !replaced
+                ? $"{name} é o mesmo arquivo que {work.Title} já usa. Nada mudou."
+                : $"{work.Title} agora usa {name}, com {work.DownloadedChapters} capítulos."
+                    + SkippedImages(skippedImages) + (work.NeedsResend ? " Ficou marcada para reenvio ao Kindle." : "")));
+        });
+    }
+
+    [RelayCommand(CanExecute = nameof(CanEdit))]
+    private async Task EditItemAsync(LibraryItemViewModel item)
+    {
+        Selected = item;
+        var edit = new EditWorkViewModel(item.Novel, item.Cover, services.Covers);
+        do
+        {
+            if (EditDetails is null || !await EditDetails(edit))
+                return;
+            edit.Error = IsHolding ? HoldingMessage : null;
+        }
+        while (edit.Error is not null);
+        await RunHoldingAsync("Editar detalhes", () =>
+        {
+            edit.Apply(services.Library);
+            Reload(item.Novel.Id);
+            var work = Selected!.Novel;
+            ShowSyncMessage(new SyncMessage("Editar detalhes", $"{work.Title} foi atualizada." + (work.NeedsResend ? " Está marcada para reenvio ao Kindle." : "")));
+            return Task.CompletedTask;
+        });
+    }
+
+    private bool CanEdit(LibraryItemViewModel? item) => !IsBusy && item is not null;
+
+    private bool CanReplaceFile(LibraryItemViewModel? item) => !IsBusy && item is { CanReplaceFile: true };
+
+    private static string SkippedImages(int count) => count switch
+    {
+        0 => "",
+        1 => " 1 imagem do texto ficou de fora.",
+        _ => $" {count} imagens do texto ficaram de fora.",
+    };
+
+    private const string HoldingMessage = "Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.";
+
+    private bool IsHolding => IsBusy || services.AutoSync.IsSending;
+
+    private Task RunHoldingAsync(string title, Func<Task> action) => RunFileTaskAsync(title, async () =>
+    {
+        if (IsHolding)
+            throw new InvalidOperationException(HoldingMessage);
+        IsBusy = true;
+        services.AutoSync.HoldSending();
+        try
+        {
+            await action();
+        }
+        finally
+        {
+            services.AutoSync.ReleaseSending();
+            IsBusy = false;
+        }
+    });
+
+    private async Task ImportAsync(IReadOnlyList<string> paths)
+    {
+        var done = new List<string>();
+        var failed = new List<string>();
+        async Task Try(string path, Func<Task> action)
+        {
+            try
+            {
+                await action();
+            }
+            catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                failed.Add($"{Path.GetFileName(path)}: {e.Message}");
+            }
+        }
+
+        var comics = new List<ComicFile>();
+        long? last = null;
+        async Task ImportText(string path)
+        {
+            var (work, added, skippedImages, restoredImages) = await Task.Run(() => services.Importer.Import(path));
+            last = work.Id;
+            done.Add(added
+                ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos." + SkippedImages(skippedImages)
+                : restoredImages > 0
+                    ? $"As imagens de {work.Title} voltaram. Se ela já foi ao Kindle, ficou marcada para reenvio."
+                    : AlreadyThere(path, work));
+        }
+
+        foreach (var path in paths)
+            await Try(path, async () =>
+            {
+                if (LocalComicImporter.Accepts(path))
+                {
+                    comics.Add(await Task.Run(() => services.ComicImporter.Inspect(path)));
+                    return;
+                }
+                await ImportText(path);
+            });
+
+        var choices = comics.Where(c => c.Work is null).GroupBy(c => (LocalComicImporter.SeriesKey(c.Info.Series), LocalComicImporter.IsPdf(c.Path), c.LooksLikeText))
+            .Select(g => new SeriesChoice(g.ToList())).ToList();
+        if (choices.Count > 0 && (ConfirmSeries is null || !await ConfirmSeries(choices)))
+            comics.RemoveAll(c => c.Work is null);
+
+        foreach (var file in comics)
+            await Try(file.Path, async () =>
+            {
+                var choice = choices.FirstOrDefault(c => c.Files.Contains(file));
+                var name = Path.GetFileName(file.Path);
+                ShowSyncMessage(new SyncMessage("Importando", name));
+                if (choice?.AsText ?? file.Work is { Kind: WorkKind.Novel })
+                {
+                    await ImportText(file.Path);
+                    return;
+                }
+                var series = choice?.Chosen ?? file.Info.Series;
+                var progress = new Progress<string>(p => SyncText = $"{name}: {p}");
+                var (work, result) = await Task.Run(() => services.ComicImporter.Import(file, series, progress));
+                services.Covers.Refresh(work.Id);
+                last = work.Id;
+                done.Add(result switch
+                {
+                    ComicImport.Added => $"{Path.GetFileName(file.Path)} entrou em {work.Title}.",
+                    ComicImport.PagesRestored => $"As páginas de {Path.GetFileName(file.Path)} voltaram para {work.Title}.",
+                    _ => AlreadyThere(file.Path, work),
+                });
+            });
+
+        if (last is { } id)
+            Reload(id);
+        if (done.Count + failed.Count > 0)
+            ShowSyncMessage(new SyncMessage("Importar arquivo", string.Join('\n', failed.Concat(done)), IsError: failed.Count > 0));
+    }
+
+    private static string AlreadyThere(string path, LibraryNovel work) =>
+        $"{Path.GetFileName(path)} já está na biblioteca: {work.Title}" + (LocalComicImporter.IsPdf(path)
+            ? $" ({(work.Kind == WorkKind.Comic ? "como páginas" : "como texto")}). Para importar do outro jeito, remova a obra antes."
+            : ".");
+
+    public Task ExportBackupAsync(string path) => RunFileTaskAsync("Backup", async () =>
+    {
+        await Task.Run(() => services.Backup.Export(path));
+        ShowSyncMessage(new SyncMessage("Backup", $"Backup salvo em {path}. Livros gerados e páginas de mangás e HQs não entram no arquivo, nem os originais importados e as imagens deles."));
+    });
+
+    public Task RestoreBackupAsync(string path) => RunFileTaskAsync("Restaurar backup", async () =>
+    {
+        if (IsBusy || services.AutoSync.IsSending)
+            throw new InvalidOperationException("Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.");
+        IsBusy = true;
+        services.AutoSync.HoldSending();
+        try
+        {
+            await Task.Run(() => services.Backup.PrepareRestore(path));
+        }
+        catch
+        {
+            services.AutoSync.ReleaseSending();
+            throw;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+        (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+    });
+
+    private async Task RunFileTaskAsync(string title, Func<Task> action)
+    {
+        IsFileTaskRunning = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            ShowSyncMessage(new SyncMessage(title, e.Message, IsError: true));
+        }
+        finally
+        {
+            IsFileTaskRunning = false;
+        }
     }
 
     public void ShowSyncMessage(SyncMessage message)

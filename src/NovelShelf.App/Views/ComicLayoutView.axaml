@@ -59,10 +59,13 @@
                 <KeyBinding Gesture="Right" Command="{Binding NextCommand}" />
                 <KeyBinding Gesture="PageDown" Command="{Binding NextCommand}" />
                 <KeyBinding Gesture="Escape" Command="{Binding CloseCommand}" />
+                <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+                <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+                <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
             </Grid.KeyBindings>
             <StackPanel Grid.ColumnSpan="2" Spacing="4" Margin="0,0,0,8">
                 <TextBlock Text="{Binding ChapterTitle, StringFormat='Corte — {0}'}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="Arraste uma forma da barra para a página, ou clique nela para pôr no meio. Arraste a caixa para mover e as bordas para mudar o tamanho. Delete apaga a selecionada. ← → ou PgUp PgDn trocam de página. Esc fecha."
+                <TextBlock Text="Arraste uma forma da barra para a página, ou clique nela para pôr no meio. Arraste a caixa para mover e as bordas para mudar o tamanho. Delete apaga a selecionada. Ctrl+Z desfaz e Ctrl+Y refaz. ← → ou PgUp PgDn trocam de página. Esc fecha."
                            FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
             </StackPanel>
             <DockPanel Grid.Row="1" Grid.RowSpan="2" Margin="0,0,12,0">
@@ -88,13 +91,21 @@
                             ToolTip.Tip="Arraste para a página, ou clique para pôr no meio. Cada quadro vira uma tela, na ordem dos números." />
                     <Button x:Name="AddRowButton" Content="― Linha" IsVisible="{Binding !EditsPanels}"
                             ToolTip.Tip="Arraste para a página, ou clique para pôr no meio da maior faixa. Cada faixa entre linhas vira uma tela." />
+                    <Button x:Name="PickOrderButton" Content="Definir ordem" IsVisible="{Binding EditsPanels}"
+                            ToolTip.Tip="Clique nos quadros na ordem em que devem ser lidos. Clicar de novo num quadro tira ele da sequência." />
                     <Button x:Name="DeleteShapeButton" Content="Apagar" ToolTip.Tip="Apaga a forma selecionada (Delete)" />
-                    <Button Content="Voltar ao automático" Command="{Binding ResetPageCommand}"
+                    <Button Content="Voltar ao automático" Focusable="False" Command="{Binding ResetPageCommand}"
                             ToolTip.Tip="Apaga o corte manual desta página e volta para a detecção" />
+                    <Button Focusable="False" Command="{Binding UndoCommand}" ToolTip.Tip="Desfazer (Ctrl+Z)" AutomationProperties.Name="Desfazer">
+                        <ui:FASymbolIcon Symbol="Undo" />
+                    </Button>
+                    <Button Focusable="False" Command="{Binding RedoCommand}" ToolTip.Tip="Refazer (Ctrl+Y)" AutomationProperties.Name="Refazer">
+                        <ui:FASymbolIcon Symbol="Redo" />
+                    </Button>
                 </StackPanel>
                 <Border Padding="8" CornerRadius="8" Background="#1f1f1f">
                     <views:CutCanvas x:Name="CutArea" Source="{Binding Source}" Cuts="{Binding Cuts}" EditsPanels="{Binding EditsPanels}"
-                                     RightToLeft="{Binding RightToLeft}" Detected="{Binding ShownPanels}" Bubbles="{Binding ShownBubbles}" />
+                                     RightToLeft="{Binding RightToLeft}" IsReadOnly="{Binding Selected.IsStale, FallbackValue=False}" Detected="{Binding ShownPanels}" Bubbles="{Binding ShownBubbles}" />
                 </Border>
             </DockPanel>
             <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,12,0,0">

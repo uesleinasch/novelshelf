@@ -3,6 +3,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NovelShelf.Comics;
+using NovelShelf.Core.Comics;
 using NovelShelf.Core.Library;
 
 namespace NovelShelf.App.ViewModels;
@@ -11,6 +12,10 @@ public sealed partial class CutPageItem(int index, PageCut plan, bool isManual) 
 {
     public int Index { get; } = index;
     public string Label => $"Página {Index + 1}";
+    public int Revision { get; set; }
+
+    [ObservableProperty]
+    private bool _isStale;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Detail), nameof(IsSuspect))]
@@ -41,6 +46,8 @@ public sealed partial class CutPageItem(int index, PageCut plan, bool isManual) 
             reasons.Add("pedaço minúsculo");
         if (suspicion.HasFlag(PageSuspicion.HugePiece))
             reasons.Add("pedaço gigante");
+        if (suspicion.HasFlag(PageSuspicion.ModelInDoubt))
+            reasons.Add("IA em dúvida");
         return string.Join(", ", reasons);
     }
 }
@@ -50,6 +57,7 @@ public sealed partial class CutEditorViewModel : ViewModelBase
     private readonly LibraryStore _store;
     private readonly long _comicId;
     private readonly StoredComicChapter _chapter;
+    private readonly PageCutHistory _history;
     private readonly IReadOnlyList<byte[]> _pages;
     private readonly ComicPageOptions _options;
     private readonly Action _close;
@@ -62,6 +70,7 @@ public sealed partial class CutEditorViewModel : ViewModelBase
         _store = store;
         _comicId = comicId;
         _chapter = chapter;
+        _history = new PageCutHistory(store, comicId, chapter.Key);
         _pages = pages;
         _options = options;
         _close = close;
@@ -179,8 +188,8 @@ public sealed partial class CutEditorViewModel : ViewModelBase
     {
         if (_showingPage || value is null || Selected is not { } item)
             return;
-        _store.SetPageCuts(_comicId, _chapter.Key, item.Index, value);
-        Changed = true;
+        _history.Set(item.Index, value);
+        HistoryChanged();
         item.IsManual = true;
         _ = ReplanAsync(item, value);
     }
@@ -204,14 +213,18 @@ public sealed partial class CutEditorViewModel : ViewModelBase
     private async Task ReplanAsync(CutPageItem item, PageCuts? cuts)
     {
         var page = _pages[item.Index];
-        if (await Task.Run(() => ComicPageProcessor.PlanPage(page, _options, cuts)) is { } plan)
-            item.Plan = plan;
+        var revision = ++item.Revision;
+        var plan = await Task.Run(() => ComicPageProcessor.PlanPage(page, _options, cuts));
+        if (revision != item.Revision)
+            return;
+        item.Plan = plan ?? item.Plan;
+        item.IsStale = false;
         OnPropertyChanged(nameof(PageTitle));
     }
 
     private PageCuts CutsFor(CutPageItem item)
     {
-        var stored = item.IsManual ? _store.GetPageCuts(_comicId, _chapter.Key).GetValueOrDefault(item.Index) : null;
+        var stored = item.IsManual ? _history.Get(item.Index) : null;
         if (!EditsPanels)
             return stored ?? new PageCuts { Rows = RowsFrom(item.Plan) };
         var cuts = stored ?? new PageCuts();
@@ -235,14 +248,43 @@ public sealed partial class CutEditorViewModel : ViewModelBase
     private void Next() => Selected = Visible[Visible.IndexOf(Selected!) + 1];
 
     [RelayCommand(CanExecute = nameof(HasSelection))]
-    private async Task ResetPageAsync()
+    private Task ResetPageAsync()
     {
-        var item = Selected!;
-        _store.SetPageCuts(_comicId, _chapter.Key, item.Index, null);
+        _history.Set(Selected!.Index, null);
+        return ShowStoredAsync(Selected.Index);
+    }
+
+    private bool CanUndo() => _history.CanUndo;
+    private bool CanRedo() => _history.CanRedo;
+
+    [RelayCommand(CanExecute = nameof(CanUndo), AllowConcurrentExecutions = true)]
+    private Task UndoAsync() => ShowStoredAsync(_history.Undo());
+
+    [RelayCommand(CanExecute = nameof(CanRedo), AllowConcurrentExecutions = true)]
+    private Task RedoAsync() => ShowStoredAsync(_history.Redo());
+
+    private void HistoryChanged()
+    {
         Changed = true;
-        item.IsManual = false;
-        await ReplanAsync(item, null);
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
+    }
+
+    private async Task ShowStoredAsync(int page)
+    {
+        HistoryChanged();
+        var item = _all.First(i => i.Index == page);
+        var cuts = _history.Get(page);
+        item.IsManual = cuts is not null;
+        if (!Visible.Contains(item))
+            OnlySuspect = false;
+        item.IsStale = cuts is null;
         if (ReferenceEquals(Selected, item))
+            OnSelectedChanged(item);
+        else
+            Selected = item;
+        await ReplanAsync(item, cuts);
+        if (cuts is null && !item.IsStale && !item.IsManual && ReferenceEquals(Selected, item))
             OnSelectedChanged(item);
     }
 

@@ -30,7 +30,7 @@ public sealed class PanelDecodeTests
         var panels = OnnxPanelDetector.Decode(Output((320, 160, 320, 320, 0.9f, 0.1f)), letterbox, 1000, 2000);
 
         Assert.Equal(160, letterbox.Left);
-        Assert.Equal(new PanelBox(0, 0, 1000, 1000), Assert.Single(panels));
+        Assert.Equal(new DetectedPanel(new PanelBox(0, 0, 1000, 1000), 0.9f), Assert.Single(panels));
     }
 
     [Fact]
@@ -44,6 +44,6 @@ public sealed class PanelDecodeTests
             (400, 400, 100, 100, 0.2f, 0.0f),
             (300, 300, 50, 50, 0.5f, 0.9f)), letterbox, 640, 640);
 
-        Assert.Equal(new PanelBox(50, 50, 150, 150), Assert.Single(panels));
+        Assert.Equal(new DetectedPanel(new PanelBox(50, 50, 150, 150), 0.9f), Assert.Single(panels));
     }
 }

@@ -5,7 +5,7 @@ using NovelShelf.Devices;
 
 namespace NovelShelf.App.Services;
 
-public sealed record DeliveryResult(int Volumes, int ChapterCount, string TargetFolder, IReadOnlyList<string> Removed);
+public sealed record DeliveryResult(int Volumes, int ChapterCount, string TargetFolder, IReadOnlyList<string> Removed, int MissingImages);
 
 public sealed class KindleDelivery(AppServices services)
 {
@@ -15,14 +15,32 @@ public sealed class KindleDelivery(AppServices services)
             ? services.ComicExporter.ExportVolumesAsync(work.Id, services.KindleProfile, select, progress, ct)
             : services.Exporter.ExportVolumesAsync(work.Id, services.Settings.BookStyle, select, ct);
 
+    private int _sending;
+
+    public bool IsSending => _sending > 0;
+
     public async Task<DeliveryResult> SendAsync(KindleDevice device, LibraryNovel work,
         IProgress<ComicExportProgress>? progress = null, IProgress<string>? status = null, CancellationToken ct = default)
+    {
+        Interlocked.Increment(ref _sending);
+        try
+        {
+            return await SendCoreAsync(device, work, progress, status, ct);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _sending);
+        }
+    }
+
+    private async Task<DeliveryResult> SendCoreAsync(KindleDevice device, LibraryNovel work,
+        IProgress<ComicExportProgress>? progress, IProgress<string>? status, CancellationToken ct)
     {
         var everything = work.SentAt is null || work.NeedsResend || work.VolumeLayoutChanged;
         var export = await ExportAsync(work, progress, plan => Volumes.Changed(plan, work.SentChapterCount, everything, work.ResendRanges), ct);
 
         var removed = new List<string>();
-        if (work.VolumeLayoutChanged)
+        if (work.VolumeLayoutChanged || export.TotalChapters < work.SentChapterCount)
         {
             var baseName = BookExporter.FileNameFor(work);
             var current = export.Plan.Select(v => Volumes.FileName(baseName, v)).ToHashSet();
@@ -38,6 +56,6 @@ public sealed class KindleDelivery(AppServices services)
         }
         services.Library.MarkSent(work.Id, export.TotalChapters);
         return new DeliveryResult(export.Books.Count, export.TotalChapters,
-            Path.Combine(device.DocumentsPath, KindleSender.Folder), removed);
+            Path.Combine(device.DocumentsPath, KindleSender.Folder), removed, export.MissingImages);
     }
 }

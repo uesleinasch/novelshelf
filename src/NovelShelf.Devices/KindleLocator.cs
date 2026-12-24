@@ -2,20 +2,60 @@ using System.Text.RegularExpressions;
 
 namespace NovelShelf.Devices;
 
-public sealed partial class KindleLocator(IProcessRunner? runner = null, Func<string, IEnumerable<string>>? listDirectories = null)
+public sealed partial class KindleLocator(IProcessRunner? runner = null, Func<string, IEnumerable<string>>? listDirectories = null, IWpd? wpd = null)
 {
     private readonly IProcessRunner _runner = runner ?? new ProcessRunner();
     private readonly Func<string, IEnumerable<string>> _listDirectories = listDirectories ?? SafeListDirectories;
+    private readonly IWpd? _wpd = wpd ?? (OperatingSystem.IsWindows() ? new WindowsWpd() : null);
+    private IReadOnlyList<KindleDevice> _overWpd = [];
 
     public async Task<IReadOnlyList<KindleDevice>> FindAsync(CancellationToken ct = default)
     {
         var devices = FindMassStorage().Concat(FindGvfsMtp()).ToList();
+        if (_wpd is not null)
+            devices.AddRange(_overWpd = await Task.Run(FindWpd, ct));
         if (devices.Count > 0 || !OperatingSystem.IsLinux())
             return devices;
 
         if (await TryMountMtpAsync(ct))
             devices.AddRange(FindGvfsMtp());
         return devices;
+    }
+
+    public Task<bool> IsReachableAsync(KindleDevice device) => device.WpdId is null
+        ? Task.FromResult(Directory.Exists(device.DocumentsPath))
+        : Task.Run(() => FindWpd().Contains(device));
+
+    // Quem já foi reconhecido não é aberto de novo: a busca roda a cada poucos segundos, até durante um envio.
+    private IReadOnlyList<KindleDevice> FindWpd()
+    {
+        try
+        {
+            return _wpd!.Devices().Where(d => AmazonUsbRegex().IsMatch(d.Id))
+                .Select(d => _overWpd.FirstOrDefault(known => known.WpdId == d.Id) ?? OpenWpd(d.Id, d.Name))
+                .OfType<KindleDevice>().ToList();
+        }
+        // O WPD falha com exceções de vários tipos, inclusive quando o Windows vem sem os componentes de mídia.
+        catch (Exception)
+        {
+            return [];
+        }
+    }
+
+    private KindleDevice? OpenWpd(string id, string name)
+    {
+        try
+        {
+            using var session = _wpd!.Open(id);
+            var root = Path.DirectorySeparatorChar.ToString();
+            return session.Folders(root).Select(storage => root + storage)
+                .Where(storage => session.Folders(storage).Contains("documents", StringComparer.OrdinalIgnoreCase))
+                .Select(storage => new KindleDevice(name, storage, KindleConnection.Mtp, id)).FirstOrDefault();
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     public IEnumerable<KindleDevice> FindMassStorage()
@@ -133,6 +173,9 @@ public sealed partial class KindleLocator(IProcessRunner? runner = null, Func<st
             return [];
         }
     }
+
+    [GeneratedRegex(@"\busb#vid_1949&", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AmazonUsbRegex();
 
     [GeneratedRegex("kindle|amazon", RegexOptions.IgnoreCase)]
     private static partial Regex KindleNameRegex();

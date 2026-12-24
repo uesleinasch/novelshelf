@@ -10,7 +10,9 @@ public sealed record AppPaths(string Root)
     public string Covers => Path.Combine(Root, "covers");
     public string Books => Path.Combine(Root, "books");
     public string Comics => Path.Combine(Root, "comics");
+    public string Locals => Path.Combine(Root, "locais");
     public string Settings => Path.Combine(Root, "settings.json");
+    public string PendingRestore => Path.Combine(Root, "restore");
 
     public void EnsureCreated()
     {

@@ -26,8 +26,11 @@ public sealed class DownloadService
     public static string LaneOf(LibraryNovel novel) =>
         novel.Kind == WorkKind.Comic ? $"comic:{novel.SourceId}" : novel.SourceId;
 
-    public void Enqueue(LibraryNovel novel, int count) =>
-        Queue.Enqueue(novel.Id, novel.Title, LaneOf(novel), Math.Max(1, count));
+    public void Enqueue(LibraryNovel novel, int count)
+    {
+        if (!novel.IsLocal)
+            Queue.Enqueue(novel.Id, novel.Title, LaneOf(novel), Math.Max(1, count));
+    }
 
     public void RestorePending()
     {
@@ -47,6 +50,8 @@ public sealed class DownloadService
         if (novel.Kind == WorkKind.Comic)
         {
             await _services.Manga.EnsureStartedAsync();
+            await _services.Manga.FlareReady.WaitAsync(ct);
+            await _services.Manga.Client.EnsureKnownAsync(novel.SourceId, novel.RemoteKey!, novel.SourceTitle ?? novel.Title, ct);
             _services.Library.UpsertComic(await _services.Manga.Client.GetComicAsync(novel.SourceId, novel.RemoteKey!, ct));
             return Track(novel.Id, await _services.ComicDownloader.DownloadNextAsync(novel.Id, count, progress, ct));
         }

@@ -43,6 +43,7 @@ public sealed partial class BookStyleViewModel : ViewModelBase
 
         var own = novel is null ? null : services.Library.GetBookStyle(novel.Id);
         _loading = true;
+        CleanupText = novel is null ? "" : services.Library.GetCleanupRules(novel.Id) ?? "";
         UseDefault = novel is not null && own is null;
         _loading = false;
         Load(own ?? services.Settings.BookStyle);
@@ -83,6 +84,15 @@ public sealed partial class BookStyleViewModel : ViewModelBase
     [ObservableProperty]
     private string? _message;
 
+    [ObservableProperty]
+    private string _cleanupText = "";
+
+    [ObservableProperty]
+    private string? _cleanupMessage;
+
+    public string? BuiltInCleanup => _novel is null || _services.Exporter.BuiltInRules(_novel).Length == 0 ? null
+        : $"O app já tira sozinho os avisos conhecidos de {_novel.SourceName}.";
+
     private BookStyle Style => new BookStyle
     {
         Indent = Indent,
@@ -114,6 +124,10 @@ public sealed partial class BookStyleViewModel : ViewModelBase
                 if (UseDefault)
                     Load(_services.Settings.BookStyle);
                 break;
+            case nameof(CleanupText):
+                Message = null;
+                CleanupMessage = null;
+                break;
             case nameof(Indent):
             case nameof(ParagraphSpacing):
             case nameof(Justify):
@@ -140,6 +154,16 @@ public sealed partial class BookStyleViewModel : ViewModelBase
     {
         if (_novel is not null)
         {
+            try
+            {
+                _services.Library.SetCleanupRules(_novel.Id, CleanupText);
+            }
+            catch (FormatException e)
+            {
+                Message = null;
+                CleanupMessage = $"Nada foi salvo. {e.Message}";
+                return;
+            }
             _services.Library.SetBookStyle(_novel.Id, UseDefault ? null : Style);
         }
         else if (Style != _services.Settings.BookStyle)
@@ -149,6 +173,26 @@ public sealed partial class BookStyleViewModel : ViewModelBase
             _services.Library.MarkDefaultStyleChanged();
         }
         Message = "Estilo salvo. Os livros já enviados ficam marcados para reenviar: envie de novo para o Kindle receber o novo visual.";
+    }
+
+    [RelayCommand]
+    private async Task CountCleanupAsync()
+    {
+        var text = CleanupText;
+        CleanupMessage = "Contando...";
+        try
+        {
+            var preview = await Task.Run(() => _services.Exporter.PreviewCleanup(_novel!.Id, text));
+            if (text != CleanupText)
+                return;
+            CleanupMessage = string.Join('\n', preview.Own.Select(r => $"{r.Rule}: {r.Count}")
+                .Prepend($"Saem do livro: {preview.BuiltIn + preview.Own.Sum(r => r.Count)}")
+                .Concat(preview.BuiltIn > 0 ? [$"Regras do app: {preview.BuiltIn}"] : []));
+        }
+        catch (Exception e) when (e is FormatException or InvalidOperationException or KeyNotFoundException)
+        {
+            CleanupMessage = e.Message;
+        }
     }
 
     [RelayCommand]

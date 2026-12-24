@@ -1,6 +1,6 @@
 namespace NovelShelf.Comics;
 
-internal sealed record ManualGrid(IReadOnlyList<int> Rows, IReadOnlyList<(int X, int Y)> Columns, IReadOnlyList<PanelBox> Boxes);
+internal sealed record ManualGrid(IReadOnlyList<int> Rows, IReadOnlyList<(int X, int Y)> Columns, IReadOnlyList<PanelBox> Boxes, bool Ordered);
 
 internal static class PanelCutter
 {
@@ -17,18 +17,18 @@ internal static class PanelCutter
             return Manual(page, rightToLeft, manual);
 
         var detected = PanelDetector.Detect(page, rightToLeft, model);
+        var suspicion = detected.ModelInDoubt ? PageSuspicion.ModelInDoubt : PageSuspicion.None;
         var whole = new PanelBox(0, 0, width, height);
         if (detected.Panels.Count == 0 || detected.Coverage < MinCoverage)
             return new PageCut(PageCutKind.Whole, width, height, [new RowRange(0, height)])
             {
                 Panels = [whole],
-                Suspicion = PageSuspicion.NoClearGutter,
+                Suspicion = suspicion | PageSuspicion.NoClearGutter,
             };
         if (detected.Panels.Count == 1)
-            return new PageCut(PageCutKind.Whole, width, height, [new RowRange(0, height)]) { Panels = [whole] };
+            return new PageCut(PageCutKind.Whole, width, height, [new RowRange(0, height)]) { Panels = [whole], Suspicion = suspicion };
 
         var area = (double)width * height;
-        var suspicion = PageSuspicion.None;
         if (detected.Panels.Any(p => p.Area < TinyPanel * area))
             suspicion |= PageSuspicion.TinyPiece;
         if (detected.Panels.Any(p => p.Area > HugePanel * area))
@@ -44,10 +44,11 @@ internal static class PanelCutter
             var boxes = grid.Boxes
                 .Select(b => new PanelBox(Math.Clamp(b.Left, 0, width), Math.Clamp(b.Top, 0, height),
                     Math.Clamp(b.Right, 0, width), Math.Clamp(b.Bottom, 0, height)))
-                .Where(b => b.Width > 0 && b.Height > 0);
+                .Where(b => b.Width > 0 && b.Height > 0)
+                .ToList();
             var layout = PanelDetector.Arrange(boxes, rightToLeft, width, height);
             if (layout.Panels.Count > 0)
-                return new PageCut(PageCutKind.Manual, width, height, layout.Rows) { Panels = layout.Panels };
+                return new PageCut(PageCutKind.Manual, width, height, layout.Rows) { Panels = grid.Ordered ? boxes : layout.Panels };
         }
         var edges = grid.Rows.Where(r => r > 0 && r < height).Order().Distinct().Prepend(0).Append(height).ToList();
         var bands = edges.Zip(edges.Skip(1)).Select(e => new RowRange(e.First, e.Second)).ToList();

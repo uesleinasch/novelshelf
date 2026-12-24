@@ -17,6 +17,7 @@ public enum PageSuspicion
     NoClearGutter = 1,
     TinyPiece = 2,
     HugePiece = 4,
+    ModelInDoubt = 8,
 }
 
 public readonly record struct RowRange(int Top, int Bottom)
@@ -41,7 +42,8 @@ public sealed record PageCut(PageCutKind Kind, int Width, int Height, IReadOnlyL
         1.0
         - (Suspicion.HasFlag(PageSuspicion.NoClearGutter) ? 0.5 : 0)
         - (Suspicion.HasFlag(PageSuspicion.TinyPiece) ? 0.25 : 0)
-        - (Suspicion.HasFlag(PageSuspicion.HugePiece) ? 0.25 : 0);
+        - (Suspicion.HasFlag(PageSuspicion.HugePiece) ? 0.25 : 0)
+        - (Suspicion.HasFlag(PageSuspicion.ModelInDoubt) ? 0.25 : 0);
 
     public double ToSourceFraction(int croppedRow) => SourceHeight == 0 ? 0 : (double)(CropTop + croppedRow) / SourceHeight;
     public double ToSourceFractionX(int croppedColumn) => SourceWidth == 0 ? 0 : (double)(CropLeft + croppedColumn) / SourceWidth;
@@ -70,7 +72,9 @@ internal static class LandscapeCutter
         var plan = Detect(page, screenRows, layout);
         if (plan.Kind is PageCutKind.Slices or PageCutKind.Whole && PanelRows(page, screenRows, layout, model) is { } rows)
             plan = rows;
-        var suspicion = plan.Kind is PageCutKind.Slices or PageCutKind.Whole ? PageSuspicion.NoClearGutter : PageSuspicion.None;
+        var suspicion = plan.Suspicion;
+        if (plan.Kind is PageCutKind.Slices or PageCutKind.Whole)
+            suspicion |= PageSuspicion.NoClearGutter;
         if (plan.Screens.Any(s => s.Height < TinyScreen * screenRows))
             suspicion |= PageSuspicion.TinyPiece;
         if (plan.Kind != PageCutKind.Whole && plan.Screens.Any(s => s.Height > HugeScreen * screenRows))
@@ -135,7 +139,10 @@ internal static class LandscapeCutter
             if (bottom > top)
                 bands.Add(new RowRange(top, bottom));
         }
-        return new PageCut(PageCutKind.PanelRows, page.Width, page.Height, Screens(bands, page.Height, screenRows, layout));
+        return new PageCut(PageCutKind.PanelRows, page.Width, page.Height, Screens(bands, page.Height, screenRows, layout))
+        {
+            Suspicion = panels.ModelInDoubt ? PageSuspicion.ModelInDoubt : PageSuspicion.None,
+        };
     }
 
     private static List<RowRange> Screens(List<RowRange> bands, int height, double screenRows, ComicLayout layout)

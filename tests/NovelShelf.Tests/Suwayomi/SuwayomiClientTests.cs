@@ -39,6 +39,60 @@ public sealed class SuwayomiClientTests
     }
 
     [Fact]
+    public async Task Work_unknown_to_a_new_server_is_searched_in_its_source()
+    {
+        var searched = false;
+        var (client, handler) = Client(body =>
+        {
+            var query = (string)body["query"]!;
+            if (query.Contains("fetchSourceManga"))
+            {
+                searched = true;
+                return """{"data":{"fetchSourceManga":{"hasNextPage":false,"mangas":[]}}}""";
+            }
+            return query.Contains("mangas(")
+                ? searched ? """{"data":{"mangas":{"nodes":[{"id":7}]}}}""" : """{"data":{"mangas":{"nodes":[]}}}"""
+                : """{"data":{"sources":{"nodes":[{"id":"123","name":"Site","displayName":"Site (PT)","lang":"pt-BR","isNsfw":false,"supportsLatest":true,"isConfigurable":false,"iconUrl":null,"homeUrl":null}]}}}""";
+        });
+
+        await client.EnsureKnownAsync("123", "/obra/solo", "Solo", Ct);
+        Assert.Equal("Solo", (string?)handler.Requests[^1]["variables"]!["query"]);
+
+        var count = handler.Requests.Count;
+        await client.EnsureKnownAsync("123", "/obra/solo", "Solo", Ct);
+        Assert.Equal(count + 1, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task FlareSolverr_setting_is_sent_and_checked()
+    {
+        var accept = true;
+        var (client, handler) = Client(body => accept
+            ? "{\"data\":{\"setSettings\":{\"settings\":" + body["variables"]!["settings"]!.ToJsonString() + "}}}"
+            : """{"data":{"setSettings":{"settings":{"flareSolverrEnabled":false,"flareSolverrUrl":"http://localhost:8191"}}}}""");
+
+        await client.SetFlareSolverrAsync(new Uri("http://127.0.0.1:8191/"), Ct);
+        Assert.Equal("http://127.0.0.1:8191", (string?)handler.Requests[^1]["variables"]!["settings"]!["flareSolverrUrl"]);
+        await client.SetFlareSolverrAsync(null, Ct);
+        Assert.False((bool)handler.Requests[^1]["variables"]!["settings"]!["flareSolverrEnabled"]!);
+
+        accept = false;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.SetFlareSolverrAsync(new Uri("http://127.0.0.1:8191/"), Ct));
+    }
+
+    [Fact]
+    public async Task Work_whose_source_is_not_installed_says_so()
+    {
+        var (client, _) = Client(body => ((string)body["query"]!).Contains("mangas(")
+            ? """{"data":{"mangas":{"nodes":[]}}}"""
+            : """{"data":{"sources":{"nodes":[]}}}""");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.EnsureKnownAsync("123", "/obra/solo", "Solo", Ct));
+
+        Assert.Contains("não está instalada", error.Message);
+    }
+
+    [Fact]
     public async Task Browse_sends_search_variables_and_resolves_thumbnails_against_the_server()
     {
         var (client, handler) = Client(_ => """
@@ -295,7 +349,7 @@ public sealed class SuwayomiInstallerTests : IDisposable
         var target = Path.Combine(_dir, "jre");
         Directory.CreateDirectory(target);
 
-        SuwayomiInstaller.ExtractTarGz(archive, target);
+        SuwayomiInstaller.ExtractTarGz(archive, target, TestContext.Current.CancellationToken);
 
         var extracted = Path.Combine(target, "bin", "java");
         Assert.True(File.Exists(extracted));
@@ -317,8 +371,21 @@ public sealed class SuwayomiInstallerTests : IDisposable
         var target = Path.Combine(_dir, "jre");
         Directory.CreateDirectory(target);
 
-        Assert.Throws<InvalidDataException>(() => SuwayomiInstaller.ExtractTarGz(archive, target));
+        Assert.Throws<InvalidDataException>(() => SuwayomiInstaller.ExtractTarGz(archive, target, TestContext.Current.CancellationToken));
         Assert.False(File.Exists(Path.Combine(_dir, "fora.txt")));
+    }
+
+    [Fact]
+    public void Archive_with_an_item_the_app_cannot_extract_is_refused()
+    {
+        var archive = Path.Combine(_dir, "ligado.tar.gz");
+        using (var file = File.Create(archive))
+        using (var gzip = new GZipStream(file, CompressionLevel.Fastest))
+        using (var tar = new TarWriter(gzip, TarEntryFormat.Pax))
+            tar.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "app/b") { LinkName = "app/a" });
+        var target = Directory.CreateDirectory(Path.Combine(_dir, "app")).FullName;
+
+        Assert.Throws<InvalidDataException>(() => SuwayomiInstaller.ExtractTarGz(archive, target, TestContext.Current.CancellationToken));
     }
 
     [Fact]

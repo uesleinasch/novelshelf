@@ -39,9 +39,14 @@ public sealed class ComicExporter(LibraryStore store, AppPaths paths, ComicDownl
     private async Task<IReadOnlyList<ExportedBook>> ExportAsync(LibraryNovel comic, IReadOnlyList<StoredComicChapter> stored,
         IReadOnlyList<VolumeSpec> volumes, KindleProfile profile, IProgress<ComicExportProgress>? progress, CancellationToken ct)
     {
+        if (volumes.SelectMany(v => stored.Skip(v.First).Take(v.Count)).FirstOrDefault(c => downloader.PageFiles(comic.Id, c).Count == 0) is { } missing)
+            throw new InvalidOperationException($"As páginas de '{missing.Title}' não estão neste PC. " + (comic.IsLocal
+                ? "Importe de novo o arquivo dele."
+                : "Baixe os capítulos de novo ou, se o site tirou o capítulo do ar, copie a pasta comics do PC antigo."));
+
         var options = new ComicPageOptions(profile, comic.RightToLeft, store.GetComicLayout(comic.Id), TextDetector: textDetector?.Invoke(),
             PanelModel: panelModel?.Invoke());
-        var cover = Cover(comic.Id, options);
+        var cover = Cover(comic, options);
         var cache = new ComicPageCache(paths).Open(comic.Id, options);
         var total = volumes.Sum(v => v.Count);
         var done = 0;
@@ -62,7 +67,7 @@ public sealed class ComicExporter(LibraryStore store, AppPaths paths, ComicDownl
 
             var key = Volumes.BookKey(comic.BookId, volume);
             var info = new ComicBookInfo(
-                Volumes.Title(comic.Title, volume), comic.Author, comic.Synopsis, "pt-BR",
+                Volumes.Title(comic.Title, volume), comic.Author, comic.Synopsis, comic.Language ?? "pt-BR",
                 stored.Skip(volume.First).Take(volume.Count).Max(c => c.DownloadedAt), BookExporter.UniqueIdFor(key),
                 Volumes.CoverFor(cover, volume));
             var book = ComicBookBuilder.Build(info, chapters, profile, comic.RightToLeft);
@@ -79,6 +84,9 @@ public sealed class ComicExporter(LibraryStore store, AppPaths paths, ComicDownl
         return books;
     }
 
-    private byte[]? Cover(long novelId, ComicPageOptions options) =>
-        new CoverCache(paths).TryRead(novelId, null) is { } bytes ? ComicPageProcessor.ProcessCover(bytes, options.Profile) : null;
+    private byte[]? Cover(LibraryNovel comic, ComicPageOptions options)
+    {
+        var covers = new CoverCache(paths);
+        return (covers.TryReadOwn(comic.BookId) ?? covers.TryRead(comic.Id, null)) is { } bytes ? ComicPageProcessor.ProcessCover(bytes, options.Profile) : null;
+    }
 }

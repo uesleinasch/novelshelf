@@ -14,6 +14,7 @@ public sealed class AutoSyncService
     private KindleDevice? _sendWhenDone;
     private DispatcherTimer? _timer;
     private bool _sending;
+    private bool _held;
 
     public AutoSyncService(AppServices services)
     {
@@ -26,7 +27,23 @@ public sealed class AutoSyncService
     public event Action? StateChanged;
 
     public bool IsBusy => _round is not null || _sending;
+    public bool IsSending => _sending;
     public string? Status { get; private set; }
+
+    public void HoldSending() => _held = true;
+
+    public void ReleaseSending()
+    {
+        _held = false;
+        if (_sendWhenDone is not null && _round is null)
+            _ = SendPendingAsync();
+    }
+
+    public void Forget(KindleDevice device)
+    {
+        if (_sendWhenDone?.Id == device.Id)
+            _sendWhenDone = null;
+    }
 
     private void SetStatus(string? status)
     {
@@ -116,11 +133,19 @@ public sealed class AutoSyncService
 
     private async Task SendPendingAsync()
     {
-        var device = _sendWhenDone;
-        _sendWhenDone = null;
-        if (device is null || _sending)
+        if (_held)
             return;
-        if (!Directory.Exists(device.DocumentsPath))
+        var device = _sendWhenDone;
+        if (device is null || _sending)
+        {
+            _sendWhenDone = null;
+            return;
+        }
+        var reachable = await _services.Locator.IsReachableAsync(device);
+        if (_held || _sending || _sendWhenDone?.Id != device.Id)
+            return;
+        _sendWhenDone = null;
+        if (!reachable)
         {
             SetStatus($"O {device.Name} foi desconectado antes do envio.");
             return;
@@ -143,8 +168,8 @@ public sealed class AutoSyncService
                 SetStatus($"Convertendo e enviando {i + 1} de {pending.Count} ao {device.Name}: {work.Title}");
                 try
                 {
-                    await _services.Delivery.SendAsync(device, work);
-                    sent.Add(work.Title);
+                    var result = await _services.Delivery.SendAsync(device, work);
+                    sent.Add(result.MissingImages == 0 ? work.Title : $"{work.Title} (imagens faltando: {result.MissingImages})");
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
                 {

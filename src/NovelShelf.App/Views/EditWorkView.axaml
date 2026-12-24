@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NovelShelf.App.ViewModels"
+             x:Class="NovelShelf.App.Views.EditWorkView"
+             x:DataType="vm:EditWorkViewModel"
+             Width="460">
+    <Grid ColumnDefinitions="130,*" ColumnSpacing="16">
+        <StackPanel Spacing="8">
+            <Border CornerRadius="6" ClipToBounds="True" Background="#20808080" Width="130" Height="180">
+                <Image Source="{Binding Cover}" Stretch="Uniform" AutomationProperties.Name="Capa" />
+            </Border>
+            <Button Content="Escolher capa…" Click="OnChooseCover" HorizontalAlignment="Stretch" />
+            <Button Content="Capa original" Command="{Binding RestoreCoverCommand}" HorizontalAlignment="Stretch"
+                    ToolTip.Tip="Tira a capa escolhida e volta para a que veio da fonte ou do arquivo" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="8">
+            <TextBlock Text="Título" />
+            <TextBox Text="{Binding Title}" PlaceholderText="{Binding SourceTitle}" MaxLength="300" AutomationProperties.Name="Título" />
+            <TextBlock Text="Autor" />
+            <TextBox Text="{Binding Author}" PlaceholderText="{Binding SourceAuthor}" MaxLength="300" AutomationProperties.Name="Autor" />
+            <TextBlock FontSize="12" Opacity="0.7" TextWrapping="Wrap"
+                       Text="Campo vazio volta ao original. No Kindle, o livro é substituído no próximo envio e a posição de leitura fica." />
+            <TextBlock Text="{Binding Error}" Foreground="#e5484d" TextWrapping="Wrap"
+                       IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </StackPanel>
+    </Grid>
+</UserControl>

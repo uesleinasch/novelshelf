@@ -27,24 +27,7 @@ public sealed class SuwayomiInstaller(SuwayomiPaths paths, HttpClient http)
         {
             if (!File.Exists(paths.JavaExecutable) || ReadMarker(JavaMarker) != SuwayomiRelease.Java.Sha256)
             {
-                var archive = Path.Combine(staging, Path.GetFileName(SuwayomiRelease.Java.Url.AbsolutePath));
-                await DownloadAsync(SuwayomiRelease.Java, archive, progress, ct);
-                progress?.Report(new InstallProgress("Extraindo Java", 0, 1));
-                var target = paths.Java + ".new";
-                if (Directory.Exists(target))
-                    Directory.Delete(target, recursive: true);
-                Directory.CreateDirectory(target);
-                await Task.Run(() =>
-                {
-                    if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-                        ExtractZip(archive, target);
-                    else
-                        ExtractTarGz(archive, target);
-                }, ct);
-                if (Directory.Exists(paths.Java))
-                    Directory.Delete(paths.Java, recursive: true);
-                Directory.Move(target, paths.Java);
-                await File.WriteAllTextAsync(JavaMarker, SuwayomiRelease.Java.Sha256, ct);
+                await InstallArchiveAsync(SuwayomiRelease.Java, staging, paths.Java, JavaMarker, progress, ct);
             }
 
             if (!File.Exists(paths.ServerJar) || ReadMarker(ServerMarker) != SuwayomiRelease.Server.Sha256)
@@ -60,6 +43,39 @@ public sealed class SuwayomiInstaller(SuwayomiPaths paths, HttpClient http)
         {
             if (Directory.Exists(staging))
                 Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    internal async Task InstallArchiveAsync(RuntimeArtifact artifact, string staging, string destination, string marker,
+        IProgress<InstallProgress>? progress, CancellationToken ct)
+    {
+        var archive = Path.Combine(staging, Path.GetFileName(artifact.Url.AbsolutePath));
+        var target = destination + ".new";
+        try
+        {
+            await DownloadAsync(artifact, archive, progress, ct);
+            progress?.Report(new InstallProgress($"Extraindo {artifact.Name}", 0, 1));
+            if (Directory.Exists(target))
+                Directory.Delete(target, recursive: true);
+            Directory.CreateDirectory(target);
+            await Task.Run(() =>
+            {
+                if (archive.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                    ExtractZip(archive, target, ct);
+                else
+                    ExtractTarGz(archive, target, ct);
+            }, ct);
+            File.Delete(marker);
+            if (Directory.Exists(destination))
+                Directory.Delete(destination, recursive: true);
+            Directory.Move(target, destination);
+            await File.WriteAllTextAsync(marker, artifact.Sha256, ct);
+        }
+        finally
+        {
+            File.Delete(archive);
+            if (Directory.Exists(target))
+                Directory.Delete(target, recursive: true);
         }
     }
 
@@ -99,7 +115,7 @@ public sealed class SuwayomiInstaller(SuwayomiPaths paths, HttpClient http)
         }
     }
 
-    internal static void ExtractTarGz(string archive, string destination)
+    internal static void ExtractTarGz(string archive, string destination, CancellationToken ct = default)
     {
         var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
         using var file = File.OpenRead(archive);
@@ -107,6 +123,7 @@ public sealed class SuwayomiInstaller(SuwayomiPaths paths, HttpClient http)
         using var tar = new TarReader(gzip);
         while (tar.GetNextEntry() is { } entry)
         {
+            ct.ThrowIfCancellationRequested();
             var target = SafeTarget(root, entry.Name);
             if (target is null)
                 continue;
@@ -124,20 +141,23 @@ public sealed class SuwayomiInstaller(SuwayomiPaths paths, HttpClient http)
                 case TarEntryType.SymbolicLink:
                     var resolved = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(target)!, entry.LinkName));
                     if (!resolved.StartsWith(root, StringComparison.Ordinal))
-                        throw new InvalidDataException($"Link fora da pasta do Java: {entry.Name}");
+                        throw new InvalidDataException($"Link fora da pasta de destino: {entry.Name}");
                     Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                     File.CreateSymbolicLink(target, entry.LinkName);
                     break;
+                default:
+                    throw new InvalidDataException($"O pacote traz um item que o app não sabe extrair: {entry.Name}");
             }
         }
     }
 
-    internal static void ExtractZip(string archive, string destination)
+    internal static void ExtractZip(string archive, string destination, CancellationToken ct = default)
     {
         var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
         using var zip = ZipFile.OpenRead(archive);
         foreach (var entry in zip.Entries)
         {
+            ct.ThrowIfCancellationRequested();
             var target = SafeTarget(root, entry.FullName);
             if (target is null)
                 continue;
@@ -158,9 +178,9 @@ public sealed class SuwayomiInstaller(SuwayomiPaths paths, HttpClient http)
             return null;
         var target = Path.GetFullPath(Path.Combine(root, Path.Combine(parts[1..])));
         if (!target.StartsWith(root, StringComparison.Ordinal))
-            throw new InvalidDataException($"Arquivo fora da pasta do Java: {entryName}");
+            throw new InvalidDataException($"Arquivo fora da pasta de destino: {entryName}");
         return target;
     }
 
-    private static string? ReadMarker(string path) => File.Exists(path) ? File.ReadAllText(path).Trim() : null;
+    internal static string? ReadMarker(string path) => File.Exists(path) ? File.ReadAllText(path).Trim() : null;
 }

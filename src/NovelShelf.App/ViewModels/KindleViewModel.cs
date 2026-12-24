@@ -103,16 +103,16 @@ public sealed partial class KindleViewModel(AppServices services, Action openBoo
 
     private void UpdateDevices(IReadOnlyList<KindleDevice> found)
     {
-        _ejected.IntersectWith(found.Select(d => d.RootPath));
-        var known = Devices.Select(d => d.RootPath).ToHashSet();
-        var arrived = found.Where(d => !known.Contains(d.RootPath) && !_ejected.Contains(d.RootPath)).ToList();
-        var visible = found.Where(d => !_ejected.Contains(d.RootPath)).ToList();
-        if (!visible.Select(d => d.RootPath).SequenceEqual(Devices.Select(d => d.RootPath)))
+        _ejected.IntersectWith(found.Select(d => d.Id));
+        var known = Devices.Select(d => d.Id).ToHashSet();
+        var arrived = found.Where(d => !known.Contains(d.Id) && !_ejected.Contains(d.Id)).ToList();
+        var visible = found.Where(d => !_ejected.Contains(d.Id)).ToList();
+        if (!visible.Select(d => d.Id).SequenceEqual(Devices.Select(d => d.Id)))
         {
             Devices.Clear();
             foreach (var device in visible)
                 Devices.Add(device);
-            Selected = Devices.FirstOrDefault(d => d.RootPath == Selected?.RootPath) ?? Devices.FirstOrDefault();
+            Selected = Devices.FirstOrDefault(d => d.Id == Selected?.Id) ?? Devices.FirstOrDefault();
         }
         foreach (var device in arrived)
             Connected?.Invoke(device);
@@ -199,14 +199,17 @@ public sealed partial class KindleViewModel(AppServices services, Action openBoo
     public async Task<string> EjectSelectedAsync()
     {
         var device = Selected ?? throw new InvalidOperationException("Nenhum Kindle conectado.");
+        if (services.Delivery.IsSending || services.AutoSync.IsSending)
+            throw new InvalidOperationException("Há um livro sendo enviado ao Kindle. Espere terminar antes de ejetar.");
         IsEjecting = true;
+        services.AutoSync.Forget(device);
         try
         {
             await services.Ejector.EjectAsync(device);
-            _ejected.Add(device.RootPath);
+            _ejected.Add(device.Id);
             Devices.Remove(device);
             Selected = Devices.FirstOrDefault();
-            return $"{device.Name} ejetado. Pode desconectar o cabo; o Kindle vai atualizar a biblioteca.";
+            return $"{device.Name} {(device.WpdId is null ? "ejetado" : "liberado")}. Pode desconectar o cabo; o Kindle vai atualizar a biblioteca.";
         }
         finally
         {
@@ -216,7 +219,7 @@ public sealed partial class KindleViewModel(AppServices services, Action openBoo
 
     public async Task<KindleDevice?> EnsureDeviceAsync()
     {
-        if (Selected is { } current && Directory.Exists(current.DocumentsPath))
+        if (Selected is { } current && await services.Locator.IsReachableAsync(current))
             return current;
         await DetectAsync();
         return Selected;

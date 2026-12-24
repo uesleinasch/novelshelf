@@ -2,6 +2,8 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using NovelShelf.Comics;
 using NovelShelf.Core.Comics;
+using NovelShelf.Core.Html;
+using NovelShelf.Core.Import;
 using NovelShelf.Core.Sources;
 using NovelShelf.Ebook;
 
@@ -9,6 +11,10 @@ namespace NovelShelf.Core.Library;
 
 public sealed class LibraryStore
 {
+    public const int SchemaVersion = 11;
+    internal const string NotABackup = "Este arquivo não é um backup do NovelShelf.";
+    private const string CorruptBackup = "O banco deste backup está corrompido.";
+
     private readonly string _connectionString;
     private readonly TimeProvider _time;
 
@@ -22,6 +28,45 @@ public sealed class LibraryStore
         }.ToString();
         _time = time ?? TimeProvider.System;
         Migrate();
+    }
+
+    public void SaveCopy(string path)
+    {
+        using var db = Open();
+        Execute(db, "VACUUM INTO $path", ("$path", path));
+    }
+
+    public static void EnsureRestorable(string path)
+    {
+        try
+        {
+            using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()))
+            {
+                db.Open();
+                if (ScalarLong(db, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'novels'") == 0)
+                    throw new InvalidOperationException(NotABackup);
+                if (ScalarLong(db, "PRAGMA user_version") > SchemaVersion)
+                    throw new InvalidOperationException("Este backup é de uma versão mais nova do NovelShelf. Atualize o app e tente de novo.");
+                using var check = Command(db, "PRAGMA integrity_check", []);
+                if (check.ExecuteScalar() as string != "ok")
+                    throw new InvalidOperationException(CorruptBackup);
+            }
+
+            var store = new LibraryStore(path);
+            store.GetNovels();
+            using var migrated = store.Open();
+            // Estes campos viram nome de arquivo e de pasta; um backup adulterado poderia sair da pasta de dados.
+            if (ScalarLong(migrated, """
+                SELECT (SELECT COUNT(*) FROM novels WHERE instr(source_id || slug || book_id, '/') OR instr(source_id || slug || book_id, '\'))
+                     + (SELECT COUNT(*) FROM novels WHERE source_id = 'local' AND (book_id = '' OR book_id GLOB '*[^0-9a-f]*'))
+                     + (SELECT COUNT(*) FROM comic_chapters WHERE folder = '' OR folder GLOB '*[^0-9a-f]*')
+                """) > 0)
+                throw new InvalidOperationException(CorruptBackup);
+        }
+        catch (Exception e) when (e is SqliteException or FormatException or InvalidCastException)
+        {
+            throw new InvalidOperationException(CorruptBackup, e);
+        }
     }
 
     private SqliteConnection Open()
@@ -176,6 +221,37 @@ public sealed class LibraryStore
                 COMMIT;
                 """);
         }
+
+        if (ScalarLong(db, "PRAGMA user_version") < 9)
+        {
+            Execute(db, """
+                BEGIN;
+                ALTER TABLE novels ADD COLUMN language TEXT;
+                PRAGMA user_version = 9;
+                COMMIT;
+                """);
+        }
+
+        if (ScalarLong(db, "PRAGMA user_version") < 10)
+        {
+            Execute(db, """
+                BEGIN;
+                ALTER TABLE novels ADD COLUMN cleanup_rules TEXT;
+                PRAGMA user_version = 10;
+                COMMIT;
+                """);
+        }
+
+        if (ScalarLong(db, "PRAGMA user_version") < 11)
+        {
+            Execute(db, """
+                BEGIN;
+                ALTER TABLE novels ADD COLUMN own_title TEXT;
+                ALTER TABLE novels ADD COLUMN own_author TEXT;
+                PRAGMA user_version = 11;
+                COMMIT;
+                """);
+        }
     }
 
     public IReadOnlyDictionary<int, PageCuts> GetPageCuts(long novelId, string chapterKey)
@@ -238,6 +314,41 @@ public sealed class LibraryStore
                 needs_resend = CASE WHEN sent_at IS NOT NULL AND book_style IS NOT $style THEN 1 ELSE needs_resend END
             WHERE id = $id
             """, ("$style", style?.Normalized().ToJson()), ("$id", novelId));
+    }
+
+    public void SetOwnDetails(long novelId, string? title, string? author)
+    {
+        using var db = Open();
+        Execute(db, """
+            UPDATE novels SET own_title = NULLIF($title, title), own_author = NULLIF($author, author),
+                needs_resend = CASE WHEN sent_at IS NOT NULL
+                    AND (own_title IS NOT NULLIF($title, title) OR own_author IS NOT NULLIF($author, author)) THEN 1 ELSE needs_resend END
+            WHERE id = $id
+            """, ("$title", CleanDetail(title)), ("$author", CleanDetail(author)), ("$id", novelId));
+    }
+
+    private static string? CleanDetail(string? text)
+    {
+        var clean = string.Concat((text ?? "").Select(c => char.IsControl(c) ? ' ' : c)).Trim();
+        return clean.Length == 0 ? null : clean;
+    }
+
+    public string? GetCleanupRules(long novelId)
+    {
+        using var db = Open();
+        using var cmd = Command(db, "SELECT cleanup_rules FROM novels WHERE id = $id", [("$id", novelId)]);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    public void SetCleanupRules(long novelId, string? rules)
+    {
+        var valid = CleanupRules.Parse(rules).Rules;
+        using var db = Open();
+        Execute(db, """
+            UPDATE novels SET cleanup_rules = $rules,
+                needs_resend = CASE WHEN sent_at IS NOT NULL AND cleanup_rules IS NOT $rules THEN 1 ELSE needs_resend END
+            WHERE id = $id
+            """, ("$rules", valid.Count == 0 ? null : string.Join('\n', valid)), ("$id", novelId));
     }
 
     public void MarkDefaultStyleChanged()
@@ -326,11 +437,13 @@ public sealed class LibraryStore
         return list;
     }
 
-    public static string ComicSlug(ComicDetails details)
+    public static string ComicSlug(ComicDetails details) => SlugFor(details.SourceId, details.Key, details.Title);
+
+    private static string SlugFor(string sourceId, string key, string title)
     {
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes($"{details.SourceId}\n{details.Key}")))[..8];
-        var normalized = details.Title.Normalize(System.Text.NormalizationForm.FormD);
+            System.Text.Encoding.UTF8.GetBytes($"{sourceId}\n{key}")))[..8];
+        var normalized = title.Normalize(System.Text.NormalizationForm.FormD);
         var slug = new System.Text.StringBuilder();
         foreach (var c in normalized)
         {
@@ -344,6 +457,114 @@ public sealed class LibraryStore
         if (text.Length > 40)
             text = text[..40].TrimEnd('-');
         return text.Length == 0 ? hash : $"{text}-{hash}";
+    }
+
+    public LibraryNovel? FindLocal(string key)
+    {
+        using var db = Open();
+        return QueryNovels(db, "WHERE n.source_id = $source AND n.remote_key = $key", ("$source", LibraryNovel.LocalSource), ("$key", key)).SingleOrDefault();
+    }
+
+    public LibraryNovel AddLocalBook(LocalBook book, string key)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        var now = Stamp(_time.GetUtcNow());
+        var bookId = Guid.NewGuid().ToString("N");
+        var slug = SlugFor(LibraryNovel.LocalSource, key, book.Title);
+        // Depois de "Trocar arquivo", a obra antiga continua com o slug que veio deste arquivo.
+        if (ScalarLong(db, "SELECT COUNT(*) FROM novels WHERE source_id = $source AND slug = $slug", ("$source", LibraryNovel.LocalSource), ("$slug", slug)) > 0)
+            slug = SlugFor(LibraryNovel.LocalSource, bookId, book.Title);
+        Execute(db, """
+            INSERT INTO novels (source_id, source_name, remote_key, slug, url, title, author, synopsis, language, book_id, added_at, updated_at)
+            VALUES ($source, 'Arquivos locais', $key, $slug, 'about:blank', $title, $author, $synopsis, $language, $bookId, $now, $now)
+            """,
+            ("$source", LibraryNovel.LocalSource), ("$key", key), ("$slug", slug),
+            ("$title", book.Title), ("$author", book.Author), ("$synopsis", book.Synopsis), ("$language", book.Language), ("$bookId", bookId), ("$now", now));
+        var id = ScalarLong(db, "SELECT last_insert_rowid()");
+        InsertLocalChapters(db, id, book, now);
+        transaction.Commit();
+        return QueryNovels(db, "WHERE n.id = $id", ("$id", id)).Single();
+    }
+
+    public LibraryNovel ReplaceLocalContent(long novelId, LocalBook book, string key)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        var now = Stamp(_time.GetUtcNow());
+        Execute(db, "DELETE FROM chapters WHERE novel_id = $novel", ("$novel", novelId));
+        InsertLocalChapters(db, novelId, book, now);
+        Execute(db, """
+            UPDATE novels SET remote_key = $key, language = COALESCE($language, language), author = COALESCE(author, $author),
+                synopsis = COALESCE(synopsis, $synopsis), updated_at = $now, resend_ranges = NULL,
+                needs_resend = CASE WHEN sent_at IS NOT NULL THEN 1 ELSE needs_resend END
+            WHERE id = $novel
+            """,
+            ("$key", key), ("$language", book.Language), ("$author", book.Author), ("$synopsis", book.Synopsis), ("$now", now), ("$novel", novelId));
+        var work = QueryNovels(db, "WHERE n.id = $id", ("$id", novelId)).Single();
+        transaction.Commit();
+        return work;
+    }
+
+    private static void InsertLocalChapters(SqliteConnection db, long novelId, LocalBook book, string now)
+    {
+        foreach (var (index, chapter) in book.Chapters.Index())
+            Execute(db, "INSERT INTO chapters (novel_id, idx, url, title, html, downloaded_at) VALUES ($novel, $idx, 'about:blank', $title, $html, $now)",
+                ("$novel", novelId), ("$idx", index), ("$title", chapter.Title), ("$html", chapter.Html), ("$now", now));
+    }
+
+    public LibraryNovel? FindLocalComic(string fileHash)
+    {
+        using var db = Open();
+        return QueryNovels(db, "WHERE n.source_id = $source AND n.id IN (SELECT novel_id FROM comic_chapters WHERE substr(chapter_key, 1, 65) = $prefix)",
+            ("$source", LibraryNovel.LocalSource), ("$prefix", $"{fileHash}/")).FirstOrDefault();
+    }
+
+    internal LibraryNovel AddLocalComic(string key, string title, ComicFileInfo info, IReadOnlyList<ExtractedChapter> chapters, Action<long> placePages)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        var now = Stamp(_time.GetUtcNow());
+        var id = ScalarLong(db, "SELECT id FROM novels WHERE source_id = $source AND remote_key = $key", ("$source", LibraryNovel.LocalSource), ("$key", key));
+        if (id == 0)
+        {
+            Execute(db, """
+                INSERT INTO novels (kind, source_id, source_name, remote_key, slug, url, title, author, right_to_left, book_id, added_at, updated_at)
+                VALUES ('comic', $source, 'Arquivos locais', $key, $slug, 'about:blank', $title, $author, $rtl, $bookId, $now, $now)
+                """,
+                ("$source", LibraryNovel.LocalSource), ("$key", key), ("$slug", SlugFor(LibraryNovel.LocalSource, key, title)), ("$title", title),
+                ("$author", info.Author), ("$rtl", info.RightToLeft ? 1 : 0), ("$bookId", Guid.NewGuid().ToString("N")), ("$now", now));
+            id = ScalarLong(db, "SELECT last_insert_rowid()");
+        }
+        foreach (var chapter in chapters)
+            Execute(db, """
+                INSERT INTO comic_chapters (novel_id, chapter_key, title, number, source_order, page_count, folder, downloaded_at)
+                VALUES ($novel, $key, $title, $number, 0, $pages, $folder, $now)
+                """,
+                ("$novel", id), ("$key", chapter.Key), ("$title", chapter.Title), ("$number", info.Number),
+                ("$pages", chapter.PageCount), ("$folder", ComicDownloader.FolderFor(chapter.Key)), ("$now", now));
+
+        var ordered = new List<(string Key, string Title, double Number)>();
+        using (var cmd = Command(db, "SELECT chapter_key, title, number FROM comic_chapters WHERE novel_id = $novel", [("$novel", id)]))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read())
+                ordered.Add((r.GetString(0), r.GetString(1), r.GetDouble(2)));
+        ordered = ordered.OrderBy(c => c.Number).ThenBy(c => c.Title, ComicArchive.NaturalOrder).ThenBy(c => c.Key, StringComparer.Ordinal).ToList();
+        foreach (var (index, chapter) in ordered.Index())
+            Execute(db, "UPDATE comic_chapters SET source_order = $order WHERE novel_id = $novel AND chapter_key = $key",
+                ("$order", index), ("$novel", id), ("$key", chapter.Key));
+
+        // sent_chapter_count conta do começo da obra: um capítulo que entra antes desse ponto desloca o que já foi enviado.
+        var added = chapters.Select(c => c.Key).ToHashSet();
+        var first = ordered.FindIndex(c => added.Contains(c.Key));
+        if (first < ScalarLong(db, "SELECT sent_chapter_count FROM novels WHERE id = $novel", ("$novel", id)))
+            MarkResend(db, id, [new ChapterRange(first, ordered.Count)]);
+        Execute(db, "UPDATE novels SET updated_at = $now WHERE id = $novel", ("$now", now), ("$novel", id));
+
+        var work = QueryNovels(db, "WHERE n.id = $id", ("$id", id)).Single();
+        placePages(id);
+        transaction.Commit();
+        return work;
     }
 
     public LibraryNovel Upsert(NovelDetails details)
@@ -508,6 +729,11 @@ public sealed class LibraryStore
     public void MarkResend(long novelId, IEnumerable<ChapterRange> ranges)
     {
         using var db = Open();
+        MarkResend(db, novelId, ranges);
+    }
+
+    private static void MarkResend(SqliteConnection db, long novelId, IEnumerable<ChapterRange> ranges)
+    {
         using var current = Command(db, "SELECT resend_ranges FROM novels WHERE id = $novel AND sent_at IS NOT NULL", [("$novel", novelId)]);
         var value = current.ExecuteScalar();
         if (value is null)
@@ -520,13 +746,13 @@ public sealed class LibraryStore
     private static List<LibraryNovel> QueryNovels(SqliteConnection db, string tail, params (string, object?)[] args)
     {
         using var cmd = Command(db, $"""
-            SELECT n.id, n.source_id, n.slug, n.url, n.title, n.author, n.synopsis, n.cover_url, n.status,
+            SELECT n.id, n.source_id, n.slug, n.url, COALESCE(n.own_title, n.title), COALESCE(n.own_author, n.author), n.synopsis, n.cover_url, n.status,
                    n.genres, n.remote_chapter_count, n.first_chapter_url, n.book_id,
                    (SELECT COUNT(*) FROM chapters c WHERE c.novel_id = n.id)
                      + (SELECT COUNT(*) FROM comic_chapters cc WHERE cc.novel_id = n.id),
                    n.sent_chapter_count, n.added_at, n.updated_at, n.sent_at,
                    n.kind, n.remote_key, n.source_name, n.right_to_left, n.needs_resend, n.caught_up,
-                   n.volume_size, n.sent_volume_size, n.resend_ranges
+                   n.volume_size, n.sent_volume_size, n.resend_ranges, n.language, n.title, n.author
             FROM novels n
             {tail}
             """, args);
@@ -561,7 +787,10 @@ public sealed class LibraryStore
                 CaughtUp: r.GetInt64(23) != 0,
                 VolumeSize: r.GetInt32(24),
                 SentVolumeSize: r.IsDBNull(25) ? null : r.GetInt32(25),
-                ResendRanges: ChapterRange.Parse(NullableString(r, 26))));
+                ResendRanges: ChapterRange.Parse(NullableString(r, 26)),
+                Language: NullableString(r, 27),
+                SourceTitle: r.GetString(28),
+                SourceAuthor: NullableString(r, 29)));
         }
         return list;
     }
