@@ -15,7 +15,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
         if (extension is not (".txt" or ".epub" or ".pdf"))
-            throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT, EPUB, CBZ e PDF.");
+            throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT, EPUB, CBZ, CBR e PDF.");
         var limit = extension == ".txt" ? MaxTextSize : MaxEpubSize;
         if (new FileInfo(path).Length > limit)
             throw new InvalidOperationException($"Este arquivo passa de {limit / 1024 / 1024} MB, grande demais para um livro de texto.");

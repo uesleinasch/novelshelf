@@ -23,13 +23,18 @@ internal static class SafeZip
     public static byte[] Read(ZipArchiveEntry entry, int limit)
     {
         using var input = entry.Open();
+        return Read(input, entry.FullName, limit);
+    }
+
+    public static byte[] Read(Stream input, string name, int limit)
+    {
         using var output = new MemoryStream();
         var buffer = new byte[81920];
         int read;
         while ((read = input.Read(buffer)) > 0)
         {
             if (output.Length + read > limit)
-                throw new InvalidOperationException($"'{entry.FullName}' passa do tamanho permitido.");
+                throw new InvalidOperationException($"'{name}' passa do tamanho permitido.");
             output.Write(buffer, 0, read);
         }
         return output.ToArray();

@@ -18,7 +18,7 @@ public enum ComicImport
 
 public sealed class LocalComicImporter(LibraryStore store, AppPaths paths, ComicDownloader downloader)
 {
-    public static bool Accepts(string path) => IsPdf(path) || Path.GetExtension(path).Equals(".cbz", StringComparison.OrdinalIgnoreCase);
+    public static bool Accepts(string path) => Path.GetExtension(path).ToLowerInvariant() is ".pdf" or ".cbz" or ".cbr";
 
     public static bool IsPdf(string path) => Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
 

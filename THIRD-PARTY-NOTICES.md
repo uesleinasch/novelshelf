@@ -45,6 +45,14 @@ Estes componentes vão no pacote do app e transformam as páginas de um PDF em i
 | PdfPig 0.1.16 (UglyToad) | Apache-2.0 | https://github.com/UglyToad/PdfPig |
 | PDFium 147.0.7690, compilado por Benoît Blanchon (bblanchon.PDFium) | Apache-2.0 | https://github.com/bblanchon/pdfium-binaries |
 
+## Leitura de CBR
+
+O [SharpCompress](https://github.com/adamhathcock/sharpcompress) 0.50.12 (Adam Hathcock, MIT) vai no pacote do app e lê os quadrinhos em RAR.
+
+O código de RAR dele vem do junrar e do UnRAR, de Alexander Roshal, e mantém a restrição da licença do UnRAR. O NovelShelf só lê arquivos RAR; não cria nenhum. O parágrafo que a licença pede para reproduzir:
+
+> UnRAR source code may be used in any software to handle RAR archives without limitations free of charge, but cannot be used to develop RAR (WinRAR) compatible archiver and to re-create RAR compression algorithm, which is proprietary. Distribution of modified UnRAR source code in separate form or as a part of other software is permitted, provided that full text of this paragraph, starting from "UnRAR source code" words, is included in license, or in documentation if license is not available, and in source code comments of resulting package.
+
 ## Componentes baixados em tempo de execução
 
 Estes programas **não** fazem parte do NovelShelf nem dos pacotes de release. Eles são baixados dos sites oficiais quando o usuário ativa o suporte a mangás ou a opção de não cortar balões, e o SHA-256 de cada arquivo é conferido.

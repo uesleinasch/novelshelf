@@ -51,7 +51,7 @@ public partial class LibraryView : UserControl
         {
             Title = "Importar arquivo",
             AllowMultiple = true,
-            FileTypeFilter = [new("Livros e quadrinhos") { Patterns = ["*.txt", "*.TXT", "*.epub", "*.EPUB", "*.cbz", "*.CBZ", "*.pdf", "*.PDF"] }],
+            FileTypeFilter = [new("Livros e quadrinhos") { Patterns = ["*.txt", "*.TXT", "*.epub", "*.EPUB", "*.cbz", "*.CBZ", "*.cbr", "*.CBR", "*.pdf", "*.PDF"] }],
         });
         var paths = files.Select(f => f.TryGetLocalPath()).OfType<string>().ToList();
         if (paths.Count > 0)
