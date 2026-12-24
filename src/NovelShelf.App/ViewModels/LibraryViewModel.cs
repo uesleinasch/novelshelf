@@ -558,7 +558,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
                         _ => $" {skippedImages} imagens do texto ficaram de fora.",
                     }
                     : restoredImages > 0
-                        ? $"As imagens de {work.Title} voltaram. Se o Kindle já recebeu o livro sem elas, reenvie."
+                        ? $"As imagens de {work.Title} voltaram. Se ela já foi ao Kindle, ficou marcada para reenvio."
                         : $"{Path.GetFileName(path)} já está na biblioteca: {work.Title}.");
             });
 

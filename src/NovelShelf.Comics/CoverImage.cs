@@ -21,13 +21,19 @@ public static class CoverImage
 
     public static byte[]? ToJpegWithin(byte[] bytes, int maxWidth, int maxHeight, int quality = 90)
     {
-        var (width, height) = Raster.Measure(bytes);
-        if (width == 0 || height == 0)
+        if (Raster.Decode(bytes, color: true) is not { } decoded)
             return null;
-        var scale = Math.Min((double)maxWidth / width, (double)maxHeight / height);
-        return scale >= 1
-            ? ToJpeg(bytes, quality)
-            : Raster.Decode(bytes, color: true)?.Resize(Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale))).EncodeJpeg(quality);
+        var image = Raster.Origin(bytes) switch
+        {
+            SKEncodedOrigin.RightTop => decoded.Rotate(counterClockwise: false),
+            SKEncodedOrigin.LeftBottom => decoded.Rotate(counterClockwise: true),
+            SKEncodedOrigin.BottomRight => decoded.Rotate(counterClockwise: false).Rotate(counterClockwise: false),
+            _ => decoded,
+        };
+        var scale = Math.Min((double)maxWidth / image.Width, (double)maxHeight / image.Height);
+        if (scale < 1)
+            image = image.Resize(Math.Max(1, (int)(image.Width * scale)), Math.Max(1, (int)(image.Height * scale)));
+        return image == decoded && IsJpeg(bytes) ? bytes : image.EncodeJpeg(quality);
     }
 
     public static byte[] WithVolumeBadge(byte[] cover, int volume, int quality = 90)

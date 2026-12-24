@@ -26,6 +26,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
         LibraryNovel work;
         LocalBook? book = null;
         List<string> missing;
+        var restored = 0;
         try
         {
             existing = store.FindLocal(key);
@@ -61,7 +62,10 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
                     var file = Path.Combine(LocalImages.FolderFor(paths, work), name);
                     File.WriteAllBytes(file + ".tmp", book.Images![name]);
                     File.Move(file + ".tmp", file, overwrite: true);
+                    restored++;
                 }
+                if (existing is not null && restored > 0)
+                    store.MarkResendAll(work.Id);
             }
             if (existing is null && book!.Cover is { } cover)
                 new CoverCache(paths).Save(work.Id, null, cover);
@@ -72,7 +76,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
             Forget(work);
             throw;
         }
-        return (work, existing is null, book?.SkippedImages ?? 0, existing is null ? 0 : missing.Count);
+        return (work, existing is null, book?.SkippedImages ?? 0, existing is null ? 0 : restored);
     }
 
     public void Forget(LibraryNovel work)
