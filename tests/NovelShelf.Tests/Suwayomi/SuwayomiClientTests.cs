@@ -39,6 +39,43 @@ public sealed class SuwayomiClientTests
     }
 
     [Fact]
+    public async Task Work_unknown_to_a_new_server_is_searched_in_its_source()
+    {
+        var searched = false;
+        var (client, handler) = Client(body =>
+        {
+            var query = (string)body["query"]!;
+            if (query.Contains("fetchSourceManga"))
+            {
+                searched = true;
+                return """{"data":{"fetchSourceManga":{"hasNextPage":false,"mangas":[]}}}""";
+            }
+            return query.Contains("mangas(")
+                ? searched ? """{"data":{"mangas":{"nodes":[{"id":7}]}}}""" : """{"data":{"mangas":{"nodes":[]}}}"""
+                : """{"data":{"sources":{"nodes":[{"id":"123","name":"Site","displayName":"Site (PT)","lang":"pt-BR","isNsfw":false,"supportsLatest":true,"isConfigurable":false,"iconUrl":null,"homeUrl":null}]}}}""";
+        });
+
+        await client.EnsureKnownAsync("123", "/obra/solo", "Solo", Ct);
+        Assert.Equal("Solo", (string?)handler.Requests[^1]["variables"]!["query"]);
+
+        var count = handler.Requests.Count;
+        await client.EnsureKnownAsync("123", "/obra/solo", "Solo", Ct);
+        Assert.Equal(count + 1, handler.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Work_whose_source_is_not_installed_says_so()
+    {
+        var (client, _) = Client(body => ((string)body["query"]!).Contains("mangas(")
+            ? """{"data":{"mangas":{"nodes":[]}}}"""
+            : """{"data":{"sources":{"nodes":[]}}}""");
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => client.EnsureKnownAsync("123", "/obra/solo", "Solo", Ct));
+
+        Assert.Contains("não está instalada", error.Message);
+    }
+
+    [Fact]
     public async Task Browse_sends_search_variables_and_resolves_thumbnails_against_the_server()
     {
         var (client, handler) = Client(_ => """
