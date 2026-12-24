@@ -117,4 +117,9 @@ public sealed class CleanupRulesTests : IDisposable
         var store = new LibraryStore(paths.Database);
         return (store, store.Upsert(new NovelDetails(source, "x", new Uri("https://fake.test/x"), "X", null, null, null, [], null, 1, null)));
     }
+
+    [Fact]
+    public void Space_inside_a_tag_of_the_story_survives_a_removal_elsewhere() =>
+        Assert.Equal("<p>Ele<em> </em>voltou.</p>", ChapterHtmlSanitizer.Clean(
+            "<p>Ele<em> </em>voltou.</p>\n<blockquote><p><strong>Aviso</strong><em> </em></p>\n</blockquote>", CleanupRules.Parse("aviso")));
 }

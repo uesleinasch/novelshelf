@@ -137,7 +137,8 @@ public static partial class ChapterHtmlSanitizer
     [GeneratedRegex(@"\s+")]
     private static partial Regex Spaces();
 
-    [GeneratedRegex(@"<(\w+)>\s*</\1>\n?")]
+    // Tag de linha só com espaço fica: em "Ele<em> </em>voltou" ela separa as palavras.
+    [GeneratedRegex(@"<(p|li|ul|ol|pre|blockquote|h[1-6])>\s*</\1>\n?|<(\w+)></\2>")]
     private static partial Regex EmptyElement();
 
     [GeneratedRegex(@"<p>(?:\s|&#160;)*</p>\n?")]
