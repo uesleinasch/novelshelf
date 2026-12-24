@@ -87,6 +87,8 @@ Acima da lista ficam a busca por título ou autor e os filtros: tipo (novel ou q
 
 **Atualização automática.** Ao abrir o app (e, se quiser, a cada 1 a 24 horas), o NovelShelf procura capítulos novos das obras que você já baixou até o último capítulo e põe na fila. Uma obra só conta como "baixada até o fim" depois que um download chega ao último capítulo publicado; para obras adicionadas antes desta versão, clique em **Baixar** uma vez. Quando chegam capítulos novos, aparece um aviso no app e uma notificação do sistema no Linux. Também dá para buscar na hora: botão **Buscar capítulos novos** na Biblioteca. **Plugar e sincronizar.** Ao plugar o cabo (ou ao abrir o app com o Kindle já plugado), o app busca capítulos novos, converte e envia todas as obras com novidades, sem nenhum clique. A página **Kindle** mostra em que passo está ("Convertendo e enviando 2 de 5…"), e no fim chega a notificação "X obras enviadas, pode ejetar". O app nunca ejeta sozinho: o botão de ejetar continua manual. Mangás e HQs também entram na atualização; as páginas já convertidas ficam em cache, então o envio só processa o que é novo. As duas opções vêm ligadas e podem ser desligadas na página **Kindle** (**Enviar ao conectar o Kindle** e **Incluir mangás e HQs**).
 
+**Título, autor e capa.** Clique com o botão direito na obra e escolha **Editar detalhes…** (ou use o botão nos detalhes dela). Vale para novels, quadrinhos e arquivos do PC. O que veio da fonte continua guardado: campo vazio volta ao original, **Capa original** tira a capa escolhida, e baixar capítulos ou trocar o arquivo não apaga a edição. A capa pode ser JPG, PNG ou WebP e é reduzida ao tamanho da tela do Kindle. O livro continua sendo o mesmo para o Kindle: uma obra já enviada fica marcada como "Reenviar ao Kindle", e o próximo envio substitui o arquivo sem perder a posição de leitura.
+
 **Volumes.** Obra muito longa fica pesada e lenta no Kindle. Nos detalhes da obra, em **Dividir em volumes**, escolha quantos capítulos vão em cada volume (0 = um livro só). Cada volume vira um arquivo próprio, como `Título — Vol. 03 (cap. 201–300)`. A capa de cada volume ganha uma faixa com "VOL. 03" na parte de baixo, para diferenciar os volumes também na grade de capas do Kindle. Quando saem capítulos novos, só o último volume é gerado e enviado de novo; os anteriores ficam como estão no Kindle. Se você mudar a divisão de uma obra já enviada, no próximo envio o app apaga do Kindle os arquivos antigos dela (só os da pasta `NovelShelf`) e manda os volumes novos. Vale para novels e quadrinhos.
 
 **Estilo do livro.** Na página **Kindle**, em *Estilo dos livros*, você ajusta o recuo da primeira linha, o espaço entre parágrafos, o alinhamento (justificado ou à esquerda) e o título dos capítulos (como no site, só "Capítulo N" ou sem título). A prévia mostra o resultado na hora. Cada novel pode ter um estilo próprio: botão **Estilo do livro** nos detalhes dela. Ao mudar o estilo de uma obra já enviada, ela aparece como "Reenviar ao Kindle"; basta enviar de novo.
@@ -141,7 +143,7 @@ Dentro dela:
 |---|---|
 | `library.db` | a biblioteca |
 | `books/` | EPUB e AZW3 gerados |
-| `covers/` | capas |
+| `covers/` | capas, inclusive as que você escolheu |
 | `comics/` | páginas originais dos quadrinhos baixados ou importados e, em `comics/<obra>/cache/`, as páginas já convertidas |
 | `locais/` | cópia dos TXT, EPUB, DOCX e PDF de texto que você importou e as imagens do texto |
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |

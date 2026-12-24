@@ -100,7 +100,7 @@ public sealed partial class LibraryItemViewModel : ViewModelBase
                 ? "Reenviar ao Kindle"
                 : "Kindle em dia";
 
-    private async Task LoadCoverAsync(CoverLoader covers) => Cover = await covers.LoadAsync(Novel.CoverUrl, Novel.Id);
+    private async Task LoadCoverAsync(CoverLoader covers) => Cover = await covers.LoadAsync(Novel);
 }
 
 public sealed partial class LibraryViewModel(AppServices services, KindleViewModel kindle, Action<long> openLayout) : ViewModelBase
@@ -200,12 +200,13 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(DownloadCommand), nameof(SendToKindleCommand), nameof(ExportCommand), nameof(RemoveCommand), nameof(EjectKindleCommand), nameof(AdjustLayoutCommand))]
-    [NotifyCanExecuteChangedFor(nameof(SendItemToKindleCommand), nameof(ExportItemCommand), nameof(RemoveItemCommand), nameof(ResendItemCommand), nameof(ReplaceFileItemCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SendItemToKindleCommand), nameof(ExportItemCommand), nameof(RemoveItemCommand), nameof(ResendItemCommand), nameof(ReplaceFileItemCommand), nameof(EditItemCommand))]
     private bool _isBusy;
 
     public Func<ResendViewModel, Task<bool>>? ConfirmResend { get; set; }
     public Func<IReadOnlyList<SeriesChoice>, Task<bool>>? ConfirmSeries { get; set; }
     public Func<LibraryNovel, Task<string?>>? ChooseReplacement { get; set; }
+    public Func<EditWorkViewModel, Task<bool>>? EditDetails { get; set; }
 
     [ObservableProperty]
     private bool _isGridView = services.Settings.LibraryGrid;
@@ -437,6 +438,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         try
         {
             services.Covers.Forget(item.Novel.Id);
+            services.Covers.ForgetOwn(item.Novel.BookId);
             if (item.IsComic && Directory.Exists(services.ComicDownloader.ChapterRoot(item.Novel.Id)))
                 Directory.Delete(services.ComicDownloader.ChapterRoot(item.Novel.Id), recursive: true);
             if (item.Novel.IsLocal)
@@ -528,6 +530,25 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
                     + SkippedImages(skippedImages) + (work.NeedsResend ? " Ficou marcada para reenvio ao Kindle." : "")));
         });
     }
+
+    [RelayCommand(CanExecute = nameof(CanEdit))]
+    private async Task EditItemAsync(LibraryItemViewModel item)
+    {
+        Selected = item;
+        var edit = new EditWorkViewModel(item.Novel, item.Cover, services.Covers);
+        if (EditDetails is null || !await EditDetails(edit))
+            return;
+        await RunHoldingAsync("Editar detalhes", () =>
+        {
+            edit.Apply(services.Library);
+            Reload(item.Novel.Id);
+            var work = Selected!.Novel;
+            ShowSyncMessage(new SyncMessage("Editar detalhes", $"{work.Title} foi atualizada." + (work.NeedsResend ? " Está marcada para reenvio ao Kindle." : "")));
+            return Task.CompletedTask;
+        });
+    }
+
+    private bool CanEdit(LibraryItemViewModel? item) => !IsBusy && item is not null;
 
     private bool CanReplaceFile(LibraryItemViewModel? item) => !IsBusy && item is { CanReplaceFile: true };
 
