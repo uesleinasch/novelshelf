@@ -17,6 +17,7 @@ public static class DocxReader
     private const int MaxTextSize = 50 * 1024 * 1024;
     private const int MaxDepth = 256;
     private const int MaxTitle = 120;
+    private const int MaxName = 260;
     private const string ContentTypes = "[Content_Types].xml";
     private const string NoteLinks = "a[href^='#footnote-'], a[href^='#endnote-']";
 
@@ -28,7 +29,8 @@ public static class DocxReader
 
     private static readonly XNamespace Word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private static readonly XNamespace Math = "http://schemas.openxmlformats.org/officeDocument/2006/math";
-    private static readonly string[] Unknown = ["fldSimple", "oMath", "bdo", "dir", "ruby", "rubyBase"];
+    private static readonly string[] Unknown = ["fldSimple", "oMath", "bdo", "dir", "ruby", "rubyBase", "hyperlink"];
+    private static readonly string[] Rewritten = [.. Unknown, "instrText", "footnoteReference", "endnoteReference"];
 
     public static LocalBook Read(string fileTitle, string path)
     {
@@ -48,7 +50,7 @@ public static class DocxReader
     {
         if (zip.Entries.Count > MaxEntries)
             throw new InvalidOperationException($"Este arquivo tem mais de {MaxEntries} itens.");
-        var parts = zip.Entries.Where(e => e.Name.Length > 0).DistinctBy(e => e.FullName).ToDictionary(e => e.FullName);
+        var parts = zip.Entries.Where(e => e.Name.Length > 0 && e.FullName.Length <= MaxName).DistinctBy(e => e.FullName).ToDictionary(e => e.FullName);
 
         var mark = Guid.NewGuid().ToString("N");
         var converted = Convert(parts.Values);
@@ -123,7 +125,7 @@ public static class DocxReader
             // O Mammoth some, sem avisar, com a imagem cuja extensão não está nesta lista.
             XNamespace types = "http://schemas.openxmlformats.org/package/2006/content-types";
             Add(output, ContentTypes, Encoding.UTF8.GetBytes(new XElement(types + "Types", parts.Select(p => Path.GetExtension(p.FullName).TrimStart('.').ToLowerInvariant())
-                .Where(e => e.Length > 0).Distinct()
+                .Where(e => e.Length > 0 && e.All(char.IsAsciiLetterOrDigit)).Distinct()
                 .Select(e => new XElement(types + "Default", new XAttribute("Extension", e), new XAttribute("ContentType", "image/png")))).ToString()));
         }
         copy.Position = 0;
@@ -146,10 +148,16 @@ public static class DocxReader
     }
 
     // O Mammoth descarta com o texto dentro as tags que não conhece: campo simples, equação, texto com direção e anotação ruby.
+    // Ele também repete a nota inteira a cada chamada e o endereço a cada link: um arquivo pequeno viraria gigabytes.
     private static byte[] KeepText(byte[] xml)
     {
-        if (!Unknown.Any(name => xml.AsSpan().IndexOf(Encoding.UTF8.GetBytes(name)) >= 0) || SafeZip.ReadXml(xml) is not { } root)
+        if (!Rewritten.Any(name => xml.AsSpan().IndexOf(Encoding.UTF8.GetBytes(name)) >= 0) || SafeZip.ReadXml(xml) is not { } root)
             return xml;
+        var cited = new HashSet<(string, string?)>();
+        root.Descendants().Where(e => e.Name == Word + "instrText"
+            || (e.Name.Namespace == Word && e.Name.LocalName is "footnoteReference" or "endnoteReference" && !cited.Add((e.Name.LocalName, e.Attribute(Word + "id")?.Value)))).Remove();
+        foreach (var element in root.Descendants().Where(e => e.Name.Namespace == Math).ToList())
+            SpellMath(element);
         foreach (var element in root.DescendantsAndSelf())
         {
             if (element.Name.Namespace == Math)
@@ -158,6 +166,34 @@ public static class DocxReader
                 element.Name = Word + "smartTag";
         }
         return Encoding.UTF8.GetBytes(root.ToString(SaveOptions.DisableFormatting));
+    }
+
+    // Sem o desenho da fórmula, 1/2 viraria 12 e x² viraria x2.
+    private static void SpellMath(XElement element)
+    {
+        if (element.Parent is not { } parent)
+            return;
+        string Setting(string name, string usual) =>
+            element.Element(Math + (element.Name.LocalName + "Pr"))?.Element(Math + name)?.Attribute(Math + "val")?.Value ?? usual;
+        var text = element.Value.Trim();
+        var (open, close) = text.Length > 1 ? ("(", ")") : ("", "");
+        (open, close) = element.Name.LocalName switch
+        {
+            "num" => (open, close),
+            "den" => ("/" + open, close),
+            "sup" when text.Length > 0 => ("^" + open, close),
+            "sub" when text.Length > 0 => ("_" + open, close),
+            "e" when parent.Name == Math + "rad" => ("√" + open, close),
+            "e" when element.PreviousNode is XElement { Name: var before } && before == element.Name => (" ", ""),
+            "d" => (Setting("begChr", "("), Setting("endChr", ")")),
+            "nary" => (Setting("chr", "∫"), ""),
+            _ => ("", ""),
+        };
+        static XElement Run(string text) => new(Math + "r", new XElement(Math + "t", text));
+        if (open.Length > 0)
+            element.AddFirst(Run(open));
+        if (close.Length > 0)
+            element.Add(Run(close));
     }
 
     private static string NameOf(IImage image)
@@ -239,7 +275,7 @@ public static class DocxReader
             }
             name = TitleOf(block, mark);
             heading = block;
-            if (block.TextContent.Contains(mark) || ((IElement)block).QuerySelector("sup") is not null)
+            if (block.TextContent.Contains(mark) || ((IElement)block).QuerySelector(NoteLinks) is not null)
             {
                 body.Add(block);
                 heading = null;
@@ -275,7 +311,7 @@ public static class DocxReader
     private static string TitleOf(INode block, string mark)
     {
         var copy = (IElement)block.Clone();
-        foreach (var extra in copy.QuerySelectorAll("sup, br").ToList())
+        foreach (var extra in copy.QuerySelectorAll("sup, br").Where(e => e.LocalName == "br" || e.QuerySelector(NoteLinks) is not null).ToList())
             extra.Replace(copy.Owner!.CreateTextNode(extra.LocalName == "br" ? " " : ""));
         return EpubReader.Clean(Regex.Replace(copy.TextContent, $@"{mark}i\d+_", " "));
     }

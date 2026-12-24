@@ -136,8 +136,47 @@ public sealed class DocxTests : IDisposable
             Raw($"<w:r><w:ruby><w:rt>{Run("かん")}</w:rt><w:rubyBase>{Run("漢")}</w:rubyBase></w:ruby></w:r>") +
             $"<w:sdt><w:sdtContent>{P("caixa")}</w:sdtContent></w:sdt>" + Raw($"<w:ins>{Run("novo")}</w:ins><w:del><w:r><w:delText>velho</w:delText></w:r></w:del>")));
 
-        Assert.Equal("<p>Figura 7</p>\n<p>x12</p>\n<p>lado</p>\n<p>漢</p>\n<p>caixa</p>\n<p>novo</p>", Assert.Single(book.Chapters).Html);
+        Assert.Equal("<p>Figura 7</p>\n<p>x1/2</p>\n<p>lado</p>\n<p>漢</p>\n<p>caixa</p>\n<p>novo</p>", Assert.Single(book.Chapters).Html);
     }
+
+    [Fact]
+    public void Formulas_keep_their_meaning_as_text()
+    {
+        static string R(string text) => $"<m:r><m:t>{text}</m:t></m:r>";
+        var book = DocxReader.Read("arquivo", Docx(Raw("<m:oMath xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\">"
+            + $"<m:sSup><m:e>{R("x")}</m:e><m:sup>{R("2")}</m:sup></m:sSup>{R("+")}"
+            + $"<m:d><m:dPr><m:begChr m:val=\"[\"/><m:endChr m:val=\"]\"/></m:dPr><m:e>{R("y")}</m:e></m:d>{R("+")}"
+            + $"<m:f><m:num>{R("a+b")}</m:num><m:den>{R("3")}</m:den></m:f>{R("+")}<m:rad><m:deg/><m:e>{R("9")}</m:e></m:rad></m:oMath>")));
+
+        Assert.Equal("<p>x^2+[y]+(a+b)/3+√9</p>", Assert.Single(book.Chapters).Html);
+    }
+
+    [Fact]
+    public void Superscript_stays_in_the_title_and_the_title_comes_once()
+    {
+        var book = DocxReader.Read("arquivo", Docx(
+            Raw("<w:r><w:t>1</w:t></w:r><w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr><w:t>ª</w:t></w:r><w:r><w:t xml:space=\"preserve\"> Parte</w:t></w:r>", "Ttulo1") + P("Um") + P("Fim", "Ttulo1") + P("Dois")));
+
+        Assert.Equal([new("1ª Parte", "<p>Um</p>"), new("Fim", "<p>Dois</p>")], book.Chapters);
+    }
+
+    [Fact]
+    public void Repeated_notes_and_links_do_not_multiply_the_text()
+    {
+        var note = new string('n', 1_000_000);
+        var address = new string('u', 1_000_000);
+        var link = "<w:hyperlink r:id=\"l\"><w:r><w:t>x</w:t></w:r></w:hyperlink>";
+        var path = Docx(Raw(string.Concat(Enumerable.Repeat(Note(1) + link, 3000))), $"<w:footnote w:id=\"1\">{P(note)}</w:footnote>",
+            media: $"<Relationship Id=\"l\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"http://{address}\" TargetMode=\"External\"/>");
+
+        var html = string.Concat(DocxReader.Read("arquivo", path).Chapters.Select(c => c.Html));
+
+        Assert.Equal((1_000_000, 3000), (html.Count(c => c == 'n'), html.Count(c => c == 'x')));
+    }
+
+    [Fact]
+    public void Strange_file_extension_inside_the_zip_is_ignored() =>
+        Assert.Single(DocxReader.Read("arquivo", Docx(P("Texto"), extra: ("word/a.x\u0001", [1]))).Chapters);
 
     [Fact]
     public void Images_enter_the_book_and_come_back_on_reimport()
