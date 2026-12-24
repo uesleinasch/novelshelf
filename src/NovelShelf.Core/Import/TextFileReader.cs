@@ -1,0 +1,121 @@
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+
+namespace NovelShelf.Core.Import;
+
+public static partial class TextFileReader
+{
+    private const int WrappedLineLimit = 100;
+    private const int HeadingLimit = 80;
+    private const int PartLength = 40_000;
+
+    public static LocalBook Read(string title, byte[] content)
+    {
+        var text = Decode(content);
+        if (text.Contains('\0'))
+            throw new InvalidOperationException("Este arquivo não é um texto.");
+        var paragraphs = Paragraphs(text);
+        if (paragraphs.Count == 0)
+            throw new InvalidOperationException("Este arquivo não tem texto.");
+        return new LocalBook(title, paragraphs.Any(IsHeading) ? SplitByHeading(paragraphs) : SplitByLength(title, paragraphs));
+    }
+
+    private static string Decode(byte[] content)
+    {
+        try
+        {
+            using var reader = new StreamReader(new MemoryStream(content), new UTF8Encoding(false, throwOnInvalidBytes: true));
+            return reader.ReadToEnd();
+        }
+        catch (DecoderFallbackException)
+        {
+            return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(content);
+        }
+    }
+
+    private static List<string> Paragraphs(string text)
+    {
+        var lines = text.ReplaceLineEndings("\n").Split('\n')
+            .Select(l => string.Concat(l.Select(c => c == '\t' ? ' ' : c).Where(c => char.IsSurrogate(c) || XmlConvert.IsXmlChar(c))).Trim())
+            .ToList();
+        while (lines.Count > 0 && lines[^1].Length == 0)
+            lines.RemoveAt(lines.Count - 1);
+        // shortcut: poema com linha em branco entre estrofes também é juntado, separar se alguém importar poesia.
+        var wrapped = lines.Contains("") && lines.All(l => l.Length <= WrappedLineLimit);
+
+        var paragraphs = new List<string>();
+        var open = false;
+        foreach (var line in lines)
+        {
+            if (line.Length == 0)
+            {
+                open = false;
+                continue;
+            }
+            var heading = IsHeading(line);
+            if (open && !heading)
+                paragraphs[^1] += " " + line;
+            else
+                paragraphs.Add(line);
+            open = wrapped && !heading;
+        }
+        return paragraphs;
+    }
+
+    private static List<LocalChapter> SplitByHeading(List<string> paragraphs)
+    {
+        var chapters = new List<LocalChapter>();
+        var title = "Início";
+        var body = new List<string>();
+        foreach (var paragraph in paragraphs)
+        {
+            if (!IsHeading(paragraph))
+            {
+                body.Add(paragraph);
+                continue;
+            }
+            if (body.Any(p => !IsHeading(p)))
+            {
+                chapters.Add(Chapter(title, body));
+                body = [];
+            }
+            else if (title != "Início")
+            {
+                body.Add(title);
+            }
+            title = paragraph;
+        }
+        chapters.Add(Chapter(title, body.Count == 0 ? [title] : body));
+        return chapters;
+    }
+
+    private static List<LocalChapter> SplitByLength(string title, List<string> paragraphs)
+    {
+        var parts = new List<List<string>> { new() };
+        var length = 0;
+        foreach (var paragraph in paragraphs)
+        {
+            if (length > 0 && length + paragraph.Length > PartLength)
+            {
+                parts.Add([]);
+                length = 0;
+            }
+            parts[^1].Add(paragraph);
+            length += paragraph.Length;
+        }
+        return parts.Count == 1
+            ? [Chapter(title, parts[0])]
+            : parts.Select((p, i) => Chapter($"Parte {i + 1}", p)).ToList();
+    }
+
+    private static LocalChapter Chapter(string title, IEnumerable<string> paragraphs) =>
+        new(title, string.Join('\n', paragraphs.Select(p => $"<p>{Escape(p)}</p>")));
+
+    private static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
+
+    private static bool IsHeading(string line) => line.Length <= HeadingLimit && Heading().IsMatch(line);
+
+    [GeneratedRegex(@"^(?:(?:cap[íi]tulo|chapter|parte|part)\s+(?:\d+|[ivxlcdm]+)(?:\s*[-–—:.].*)?|(?:cap[íi]tulo|chapter)\s+\d+\s.*[^.,;]|pr[óo]logo|ep[íi]logo|prologue|epilogue)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Heading();
+}
