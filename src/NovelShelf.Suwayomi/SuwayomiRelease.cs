@@ -26,6 +26,18 @@ public static class SuwayomiRelease
             new Uri("https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz"),
             "18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0",
             52_000_000);
+
+    public static RuntimeArtifact FlareSolverr { get; } = OperatingSystem.IsWindows()
+        ? new(
+            "FlareSolverr",
+            new Uri("https://github.com/FlareSolverr/FlareSolverr/releases/download/v3.5.2/flaresolverr_windows_x64.zip"),
+            "309abd7c821546325ae6c509b40d969c5e39034be2314d21b3f5e0517feda7a7",
+            378_135_875)
+        : new(
+            "FlareSolverr",
+            new Uri("https://github.com/FlareSolverr/FlareSolverr/releases/download/v3.5.2/flaresolverr_linux_x64.tar.gz"),
+            "84f6df48849b2e1742692841805c4f284118fe4e2798b49d3a78159e89a46a91",
+            262_840_948);
 }
 
 public sealed record SuwayomiPaths(string Root)

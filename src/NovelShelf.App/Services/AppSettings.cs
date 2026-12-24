@@ -13,6 +13,7 @@ public sealed class AppSettings
 
     public string KindleProfile { get; set; } = NovelShelf.Comics.KindleProfile.Default.Id;
     public bool ShowAdultSources { get; set; }
+    public bool UseFlareSolverr { get; set; }
     public bool LibraryGrid { get; set; }
     public bool UpdateOnStart { get; set; } = true;
     public int UpdateIntervalHours { get; set; } = 6;

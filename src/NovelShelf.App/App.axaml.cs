@@ -7,6 +7,7 @@ using NovelShelf.App.Services;
 using NovelShelf.App.ViewModels;
 using NovelShelf.App.Views;
 using NovelShelf.Core.Library;
+using NovelShelf.Suwayomi;
 
 namespace NovelShelf.App;
 
@@ -29,9 +30,9 @@ public partial class App : Application
                 return;
             }
             var services = new AppServices(AppPaths.Default);
-            desktop.ShutdownRequested += (_, _) => services.Manga.Server.StopNow();
-            desktop.Exit += (_, _) => services.Manga.Server.StopNow();
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => services.Manga.Server.StopNow();
+            desktop.ShutdownRequested += (_, _) => services.Manga.StopNow();
+            desktop.Exit += (_, _) => services.Manga.StopNow();
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => services.Manga.StopNow();
             var window = new MainWindow { DataContext = new MainViewModel(services) };
             desktop.MainWindow = window;
             Program.Instance?.Listen(() => Dispatcher.UIThread.Post(() =>

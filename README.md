@@ -145,6 +145,7 @@ Dentro dela:
 | `comics/` | páginas originais dos quadrinhos baixados ou importados e, em `comics/<obra>/cache/`, as páginas já convertidas |
 | `locais/` | cópia dos TXT, EPUB, DOCX e PDF de texto que você importou e as imagens do texto |
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |
+| `flaresolverr/` | FlareSolverr e o navegador dele, se você ativou as fontes com Cloudflare |
 | `settings.json` | modelo do Kindle e preferências |
 
 ### Backup e troca de PC
@@ -199,6 +200,17 @@ A tela mostra todas as opções que a extensão oferece (chaves, listas, textos)
 3. Volte ao app e clique em **Populares**. A fonte passa a usar os cookies dessa sessão.
 
 Na primeira vez o servidor baixa o navegador que ele usa (Chromium, cerca de 245 MB; ocupa uns 530 MB no disco). Ele só liga quando você pede o login e desliga quando o app fecha. Sites com verificação do Cloudflare costumam barrar esse navegador.
+
+### Fontes com verificação do Cloudflare
+
+Alguns sites só abrem depois de uma verificação de navegador. Em **Gerenciar fontes**, o cartão **Fontes com verificação do Cloudflare** instala o [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr), que faz essa verificação com um Chrome próprio e entrega o resultado ao servidor de mangás.
+
+- **Vem desligado.** Nada é baixado até você clicar em **Baixar e ativar** (263 MB no Linux, 378 MB no Windows; ocupa cerca de 750 MB no disco). Para desinstalar, desligue a opção, feche o app e apague a pasta `flaresolverr/`.
+- **Linux:** precisa do programa **Xvfb** (`sudo apt install xvfb` no Ubuntu, Debian e Mint).
+- **Só neste PC:** ele escuta em `127.0.0.1`, numa porta livre, e sobe e fecha junto com o app. Se o app morrer, ele e o Chrome dele também são encerrados.
+- **Se ele falhar,** as fontes comuns continuam funcionando. O cartão mostra o erro e o botão **Tentar de novo**.
+- **Sem hash fixo:** o SHA-256 do pacote é conferido, mas o FlareSolverr baixa sozinho o `chromedriver` do Google, e o app não tem como conferir esse arquivo. É a única exceção do projeto.
+- **Não é garantia:** o Cloudflare muda com frequência, e um site pode continuar barrando.
 
 ### O servidor de mangás
 
@@ -340,6 +352,9 @@ NOVELSHELF_DUMP_DIR=/tmp/azw3 dotnet test   # grava AZW3 de exemplo para inspeci
 # servidor de mangás de verdade: instala na pasta (se preciso), baixa um capítulo
 # do HQ Now! e do Akaito, converte e grava os AZW3 e amostras das páginas
 NOVELSHELF_SUWAYOMI_ROOT=/tmp/suwayomi NOVELSHELF_DUMP_DIR=/tmp/azw3 dotnet test
+
+# FlareSolverr de verdade: instala na pasta (se preciso), abre uma página local e confere que nada sobra
+NOVELSHELF_FLARESOLVERR_ROOT=/tmp/flaresolverr dotnet test
 ```
 
 ## Uso responsável
@@ -361,7 +376,7 @@ NOVELSHELF_SUWAYOMI_ROOT=/tmp/suwayomi NOVELSHELF_DUMP_DIR=/tmp/azw3 dotnet test
 - Imagens dentro dos capítulos de novel são descartadas. Só a capa é usada.
 - Quadrinhos:
   - Cada obra vira **um** AZW3 com todos os capítulos baixados. Séries muito longas geram arquivos grandes, e a conversão refaz todas as páginas a cada envio.
-  - Sites que exigem login ou que passam pelo Cloudflare podem não funcionar, porque o WebView do Suwayomi fica desligado.
+  - Sites que exigem login ou que passam pelo Cloudflare podem não funcionar, mesmo com o FlareSolverr ligado.
   - O controle do servidor no Windows (Job Object) foi escrito, mas ainda não foi testado num Windows real.
 
 ## Roadmap
@@ -380,5 +395,5 @@ Veja o [CONTRIBUTING.md](CONTRIBUTING.md), que traz o fluxo de branches (`main` 
 - Código sob licença [MIT](LICENSE).
 - Escritor AZW3 baseado em [leotaku/mobi](https://github.com/leotaku/mobi) (MIT). Detalhes em [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - Página de quadrinho no AZW3 inspirada no [kojirou](https://github.com/leotaku/kojirou) (MIT).
-- O suporte a mangás baixa, na hora da ativação, o [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) (MPL-2.0) e o [Eclipse Temurin](https://adoptium.net) 21 (GPLv2 com Classpath Exception). As extensões do [Project Nox](https://github.com/ProjectNox-org/manga-extensoes) (AGPL-3.0) rodam dentro do Suwayomi, em outro processo.
+- O suporte a mangás baixa, na hora da ativação, o [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server) (MPL-2.0) e o [Eclipse Temurin](https://adoptium.net) 21 (GPLv2 com Classpath Exception). O [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) (MIT) só é baixado se você ativar as fontes com Cloudflare. As extensões do [Project Nox](https://github.com/ProjectNox-org/manga-extensoes) (AGPL-3.0) rodam dentro do Suwayomi, em outro processo.
 - Referências do formato: [MobileRead Wiki (MOBI/KF8)](https://wiki.mobileread.com/wiki/KF8) e o código do [Calibre](https://github.com/kovidgoyal/calibre).

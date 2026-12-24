@@ -1,7 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 
 namespace NovelShelf.Suwayomi;
@@ -30,9 +28,7 @@ public sealed class SuwayomiServer(SuwayomiPaths paths, SuwayomiInstaller instal
         """;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private Process? _process;
-    private IDisposable? _job;
-    private StreamWriter? _log;
+    private readonly GuardedProcess _process = new(paths.Log);
 
     public SuwayomiState State { get; private set; } = installer.IsInstalled ? SuwayomiState.Stopped : SuwayomiState.NotInstalled;
     public string? Error { get; private set; }
@@ -45,7 +41,7 @@ public sealed class SuwayomiServer(SuwayomiPaths paths, SuwayomiInstaller instal
         await _gate.WaitAsync(ct);
         try
         {
-            if (State == SuwayomiState.Running && BaseUrl is not null && _process is { HasExited: false })
+            if (State == SuwayomiState.Running && BaseUrl is not null && _process.IsRunning)
                 return BaseUrl;
             if (!installer.IsInstalled)
             {
@@ -80,23 +76,15 @@ public sealed class SuwayomiServer(SuwayomiPaths paths, SuwayomiInstaller instal
     {
         KillOrphan();
         Directory.CreateDirectory(paths.Data);
-        var port = FreePort();
+        var port = GuardedProcess.FreePort();
         var baseUrl = new Uri($"http://127.0.0.1:{port}/");
         SetState(SuwayomiState.Starting, null);
 
-        _log = new StreamWriter(File.Create(paths.Log), Encoding.UTF8) { AutoFlush = true };
-        _process = Process.Start(StartInfo(port)) ?? throw new InvalidOperationException("Não foi possível iniciar o Java.");
+        var info = new ProcessStartInfo { WorkingDirectory = paths.Root };
+        info.Environment["NOVELSHELF_PID_FILE"] = paths.PidFile;
+        var pid = _process.Start(Watchdog, "novelshelf-suwayomi", info, Command(port));
         if (OperatingSystem.IsWindows())
-        {
-            var job = new WindowsJob();
-            job.Assign(_process);
-            _job = job;
-            await File.WriteAllTextAsync(paths.PidFile, _process.Id.ToString(CultureInfo.InvariantCulture), ct);
-        }
-        _process.OutputDataReceived += (_, e) => WriteLog(e.Data);
-        _process.ErrorDataReceived += (_, e) => WriteLog(e.Data);
-        _process.BeginOutputReadLine();
-        _process.BeginErrorReadLine();
+            await File.WriteAllTextAsync(paths.PidFile, pid.ToString(CultureInfo.InvariantCulture), ct);
 
         await WaitUntilReadyAsync(baseUrl, ct);
         BaseUrl = baseUrl;
@@ -120,22 +108,10 @@ public sealed class SuwayomiServer(SuwayomiPaths paths, SuwayomiInstaller instal
 
     public void StopNow()
     {
-        var process = Interlocked.Exchange(ref _process, null);
-        if (process is null)
+        if (!_process.IsRunning)
             return;
         BaseUrl = null;
-        try
-        {
-            if (!OperatingSystem.IsWindows() && !process.HasExited)
-                process.StandardInput.Close();
-            if (!process.WaitForExit(TimeSpan.FromSeconds(5)))
-                process.Kill(entireProcessTree: true);
-        }
-        catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-        {
-        }
-        process.Dispose();
-        Interlocked.Exchange(ref _job, null)?.Dispose();
+        _process.StopNow();
         TryDelete(paths.PidFile);
     }
 
@@ -143,86 +119,30 @@ public sealed class SuwayomiServer(SuwayomiPaths paths, SuwayomiInstaller instal
 
     private async Task StopCoreAsync()
     {
-        var process = Interlocked.Exchange(ref _process, null);
         BaseUrl = null;
-        if (process is not null)
-        {
-            try
-            {
-                if (!process.HasExited)
-                {
-                    if (OperatingSystem.IsWindows())
-                        process.Kill(entireProcessTree: true);
-                    else
-                        process.StandardInput.Close();
-                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                    try
-                    {
-                        await process.WaitForExitAsync(timeout.Token);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        process.Kill(entireProcessTree: true);
-                    }
-                }
-            }
-            catch (Exception e) when (e is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
-            {
-            }
-            process.Dispose();
-        }
-        Interlocked.Exchange(ref _job, null)?.Dispose();
-        if (_log is not null)
-            await _log.DisposeAsync();
-        _log = null;
+        await _process.StopAsync();
         TryDelete(paths.PidFile);
     }
 
-    private ProcessStartInfo StartInfo(int port)
-    {
-        var java = new List<string>
-        {
-            paths.JavaExecutable,
-            "-Xmx1g",
-            "-Djava.awt.headless=true",
-            $"{ConfigPrefix}rootDir={paths.Data}",
-            $"{ConfigPrefix}ip=127.0.0.1",
-            $"{ConfigPrefix}port={port}",
-            $"{ConfigPrefix}webUIEnabled=false",
-            $"{ConfigPrefix}initialOpenInBrowserEnabled=false",
-            $"{ConfigPrefix}systemTrayEnabled=false",
-            $"{ConfigPrefix}kcefEnabled=false",
-            $"{ConfigPrefix}globalUpdateInterval=0",
-            $"{ConfigPrefix}backupInterval=0",
-            $"{ConfigPrefix}webUIUpdateCheckInterval=0",
-            "-jar",
-            paths.ServerJar,
-        };
-
-        ProcessStartInfo info;
-        if (OperatingSystem.IsWindows())
-        {
-            info = new ProcessStartInfo(java[0]);
-            foreach (var arg in java.Skip(1))
-                info.ArgumentList.Add(arg);
-        }
-        else
-        {
-            info = new ProcessStartInfo("/bin/sh") { RedirectStandardInput = true };
-            info.ArgumentList.Add("-c");
-            info.ArgumentList.Add(Watchdog);
-            info.ArgumentList.Add("novelshelf-suwayomi");
-            foreach (var arg in java)
-                info.ArgumentList.Add(arg);
-            info.Environment["NOVELSHELF_PID_FILE"] = paths.PidFile;
-        }
-        info.UseShellExecute = false;
-        info.CreateNoWindow = true;
-        info.RedirectStandardOutput = true;
-        info.RedirectStandardError = true;
-        info.WorkingDirectory = paths.Root;
-        return info;
-    }
+    private IReadOnlyList<string> Command(int port) =>
+    [
+        paths.JavaExecutable,
+        "-Xmx1g",
+        "-Djava.awt.headless=true",
+        $"{ConfigPrefix}rootDir={paths.Data}",
+        $"{ConfigPrefix}ip=127.0.0.1",
+        $"{ConfigPrefix}port={port}",
+        $"{ConfigPrefix}webUIEnabled=false",
+        $"{ConfigPrefix}initialOpenInBrowserEnabled=false",
+        $"{ConfigPrefix}systemTrayEnabled=false",
+        $"{ConfigPrefix}kcefEnabled=false",
+        $"{ConfigPrefix}flareSolverrEnabled=false",
+        $"{ConfigPrefix}globalUpdateInterval=0",
+        $"{ConfigPrefix}backupInterval=0",
+        $"{ConfigPrefix}webUIUpdateCheckInterval=0",
+        "-jar",
+        paths.ServerJar,
+    ];
 
     private async Task WaitUntilReadyAsync(Uri baseUrl, CancellationToken ct)
     {
@@ -231,7 +151,7 @@ public sealed class SuwayomiServer(SuwayomiPaths paths, SuwayomiInstaller instal
         while (DateTime.UtcNow < deadline)
         {
             ct.ThrowIfCancellationRequested();
-            if (_process is null || _process.HasExited)
+            if (!_process.IsRunning)
                 throw new InvalidOperationException($"o Java encerrou. Veja {paths.Log}");
             try
             {
@@ -275,31 +195,11 @@ public sealed class SuwayomiServer(SuwayomiPaths paths, SuwayomiInstaller instal
         }
     }
 
-    private void WriteLog(string? line)
-    {
-        if (line is null)
-            return;
-        try
-        {
-            _log?.WriteLine(line);
-        }
-        catch (Exception e) when (e is ObjectDisposedException or IOException)
-        {
-        }
-    }
-
     private void SetState(SuwayomiState state, string? error)
     {
         State = state;
         Error = error;
         StateChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private static void TryDelete(string path)

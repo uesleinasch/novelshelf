@@ -200,8 +200,39 @@
             </StackPanel>
         </Grid>
 
-        <Grid Grid.Row="2" RowDefinitions="Auto,*" IsVisible="{Binding ShowManage}">
-            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,8">
+        <Grid Grid.Row="2" RowDefinitions="Auto,Auto,*" IsVisible="{Binding ShowManage}">
+            <Border DataContext="{Binding Flare}" Padding="16" CornerRadius="8" Margin="0,0,0,12" MaxWidth="760" HorizontalAlignment="Left"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Fontes com verificação do Cloudflare" FontWeight="SemiBold" />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.8"
+                               Text="Alguns sites só abrem depois de uma verificação de navegador. O FlareSolverr faz essa verificação com um Chrome próprio, só neste PC. Ele sobe e fecha junto com o app e ocupa cerca de 750 MB em disco. Ative só se uma fonte sua precisar." />
+                    <StackPanel Spacing="8" IsVisible="{Binding !IsInstalled}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button Content="{x:Static vm:FlareSolverrViewModel.DownloadText}" Command="{Binding InstallCommand}" />
+                            <Button Content="Cancelar" Command="{Binding InstallCancelCommand}" IsVisible="{Binding IsInstalling}" />
+                        </StackPanel>
+                        <StackPanel Spacing="4" IsVisible="{Binding IsInstalling}">
+                            <ProgressBar Minimum="0" Maximum="100" Value="{Binding InstallPercent}" />
+                            <TextBlock Text="{Binding InstallStep}" FontSize="12" Opacity="0.75" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding InstallError}" TextWrapping="Wrap"
+                                   IsVisible="{Binding InstallError, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding MissingXvfb}">
+                        <TextBlock TextWrapping="Wrap" MaxWidth="560" VerticalAlignment="Center"
+                                   Text="Falta o programa Xvfb no sistema. Instale o pacote xvfb (Ubuntu, Debian e Mint), xorg-x11-server-Xvfb (Fedora) ou xorg-server-xvfb (Arch)." />
+                        <Button Content="Já instalei" Command="{Binding RecheckCommand}" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" IsVisible="{Binding IsInstalled}">
+                        <CheckBox Content="Usar nas fontes que pedem verificação" IsChecked="{Binding IsEnabled}" />
+                        <TextBlock Text="{Binding Status}" TextWrapping="Wrap" MaxWidth="320" VerticalAlignment="Center" Opacity="0.8" />
+                        <Button Content="Tentar de novo" Command="{Binding RetryCommand}" IsVisible="{Binding CanRetry}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" Margin="0,0,0,8">
                 <TextBox Width="260" Text="{Binding ExtensionFilter}" PlaceholderText="Filtrar fontes" />
                 <CheckBox Content="Todas as línguas" IsChecked="{Binding AllLanguages}" />
                 <CheckBox Content="Mostrar fontes adultas (+18)" IsChecked="{Binding ShowAdult}" />
@@ -213,7 +244,7 @@
                 </Button>
                 <ui:FAProgressRing IsIndeterminate="True" Width="20" Height="20" IsVisible="{Binding IsLoadingExtensions}" />
             </StackPanel>
-            <ListBox Grid.Row="1" ItemsSource="{Binding Extensions}" Background="Transparent">
+            <ListBox Grid.Row="2" ItemsSource="{Binding Extensions}" Background="Transparent">
                 <ListBox.ItemTemplate>
                     <DataTemplate x:DataType="vm:ExtensionItemViewModel">
                         <Grid ColumnDefinitions="*,Auto" Margin="0,2">

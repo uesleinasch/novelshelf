@@ -106,6 +106,8 @@ public sealed partial class ComicsViewModel(AppServices services, Action<long> o
     public ObservableCollection<ExtensionItemViewModel> Extensions { get; } = [];
     public ObservableCollection<SourcePreferenceViewModel> Preferences { get; } = [];
 
+    public FlareSolverrViewModel Flare { get; } = new(services);
+
     public static long DownloadSizeMb => SuwayomiInstaller.DownloadSize / 1_000_000;
 
     [ObservableProperty]
