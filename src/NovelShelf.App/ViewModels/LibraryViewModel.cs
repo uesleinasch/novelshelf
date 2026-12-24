@@ -507,12 +507,14 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         if (IsBusy || services.AutoSync.IsSending)
             throw new InvalidOperationException("Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.");
         IsBusy = true;
+        services.AutoSync.HoldSending();
         try
         {
             await ImportAsync(paths);
         }
         finally
         {
+            services.AutoSync.ReleaseSending();
             IsBusy = false;
         }
     });
@@ -587,13 +589,15 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         if (IsBusy || services.AutoSync.IsSending)
             throw new InvalidOperationException("Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.");
         IsBusy = true;
+        services.AutoSync.HoldSending();
         try
         {
             await Task.Run(() => services.Backup.PrepareRestore(path));
-            if (services.AutoSync.IsSending)
-                ShowSyncMessage(new SyncMessage("Restaurar backup", "Backup pronto. O app fecha sozinho quando o envio ao Kindle terminar."));
-            while (services.AutoSync.IsSending)
-                await Task.Delay(500);
+        }
+        catch
+        {
+            services.AutoSync.ReleaseSending();
+            throw;
         }
         finally
         {
