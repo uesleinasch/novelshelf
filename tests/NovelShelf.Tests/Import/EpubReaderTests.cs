@@ -117,6 +117,23 @@ public sealed class EpubReaderTests : IDisposable
         Assert.Contains("<i></i>solto", html);
     }
 
+    [Theory]
+    [InlineData("<h2 id=\"c1\">Um</h2><p>a</p><h2 id=\"c2\">Dois</h2><p>b</p>", "<p>a</p>", "<p>b</p>")]
+    [InlineData("<h2><a name=\"c1\"></a>Um</h2><p>a</p><h2><a name=\"c2\"></a>Dois</h2><p>b</p>", "<p>a</p>", "<p>b</p>")]
+    [InlineData("<blockquote><div><h2 id=\"c1\">Um</h2><p>a</p><h2 id=\"c2\">Dois</h2><p>b</p></div><p>c</p></blockquote>",
+        "<blockquote><h2>Um</h2>\n<p>a</p>\n</blockquote>", "<blockquote><h2>Dois</h2>\n<p>b</p>\n<p>c</p>\n</blockquote>")]
+    [InlineData("<table><tr><td id=\"c1\">a</td></tr><tr><td id=\"c2\">b</td></tr></table>", "<p>a</p>", "<p>b</p>")]
+    public void Chapters_anchored_in_one_file_are_split_when_there_is_a_title_page(string body, string first, string second)
+    {
+        var book = EpubReader.Read("arquivo", Epub(
+            Opf(Item("t", "t.xhtml") + Item("a", "a.xhtml") + Item("nav", "nav.xhtml", extra: "properties=\"nav\""), """<itemref idref="t"/><itemref idref="a"/>"""),
+            ("OPS/nav.xhtml", Page("<nav epub:type=\"toc\"><ol><li><a href=\"a.xhtml#c1\">Um</a></li><li><a href=\"a.xhtml#c2\">Dois</a></li></ol></nav>")),
+            ("OPS/t.xhtml", Page("<p>Rosto</p>")), ("OPS/a.xhtml", Page(body))));
+
+        Assert.Equal([("Início", "<p>Rosto</p>"), ("Um", first), ("Dois", second)],
+            book.Chapters.Select(c => (c.Title, c.Html.Replace("<a></a>", ""))));
+    }
+
     [Fact]
     public void Books_without_a_useful_toc_use_one_chapter_per_file()
     {

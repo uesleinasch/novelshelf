@@ -89,8 +89,8 @@ public static partial class EpubReader
         var pages = spine.Where(i => i.Type.Contains("html", StringComparison.OrdinalIgnoreCase)).Select(i => i.Path).ToList();
 
         var toc = Toc(package, opf, items, byId, nav).Where(t => pages.Contains(t.Path)).ToLookup(t => t.Path);
-        // Sumário que aponta para um arquivo só juntaria o livro inteiro num capítulo.
-        var useToc = pages.Count == 1 || toc.Count > 1;
+        // Sumário com uma entrada só juntaria o livro inteiro num capítulo.
+        var useToc = pages.Count == 1 || toc.Sum(t => t.Count()) > 1;
 
         var coverPath = CoverPath(opf, items, byId);
         var images = spine.Where(i => i.Type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).Select(i => i.Path).ToHashSet();
@@ -212,16 +212,13 @@ public static partial class EpubReader
         var mark = Guid.NewGuid().ToString("N");
         foreach (var (index, entry) in entries.Index())
         {
-            var anchor = entry.Fragment.Length == 0 ? null : doc.GetElementById(entry.Fragment);
+            var anchor = entry.Fragment.Length == 0 ? null
+                : doc.GetElementById(entry.Fragment) ?? doc.QuerySelectorAll("a[name]").FirstOrDefault(a => a.GetAttribute("name") == entry.Fragment);
             var text = doc.CreateTextNode($"{mark}{index}_");
             if (anchor is not null && anchor != body && body.Contains(anchor))
             {
-                // A marca fica fora de qualquer tag que sai no XHTML, para cada pedaço continuar bem formado.
-                var top = anchor;
-                for (var e = anchor; e is not null && e != body; e = e.ParentElement)
-                    if (ChapterHtmlSanitizer.KeepsOrDrops(e.LocalName))
-                        top = e;
-                top.Parent!.InsertBefore(text, top);
+                var start = StartOf(anchor, body);
+                start.Parent!.InsertBefore(text, start);
             }
             else if (index == 0)
             {
@@ -233,6 +230,37 @@ public static partial class EpubReader
         for (var i = 1; i < parts.Length; i += 2)
             pieces.Add((entries[int.Parse(parts[i])].Title, parts[i + 1].Trim()));
         return pieces;
+    }
+
+    // A marca fica fora de qualquer tag que sai no XHTML, para cada pedaço continuar bem formado.
+    private static INode StartOf(IElement anchor, IElement body)
+    {
+        var start = anchor;
+        while (start.ParentElement is { } line && line != body && line.QuerySelector(BlockSelector) is null)
+            start = line;
+
+        var top = start;
+        for (var e = start; e is not null && e != body; e = e.ParentElement)
+            if (ChapterHtmlSanitizer.KeepsOrDrops(e.LocalName))
+                top = e;
+
+        while (start != top && start.ParentElement is { } parent)
+        {
+            var before = parent.ChildNodes.TakeWhile(n => n != start).ToList();
+            if (before.All(n => string.IsNullOrWhiteSpace(n.TextContent)))
+            {
+                start = parent;
+                continue;
+            }
+            var rest = (IElement)parent.Clone(false);
+            rest.RemoveAttribute("id");
+            rest.Append(parent.ChildNodes.Skip(before.Count).ToArray());
+            parent.Parent!.InsertBefore(rest, parent.NextSibling);
+            start = rest;
+            if (parent == top)
+                break;
+        }
+        return start;
     }
 
     // O sanitizador descarta aside, div e tabela: sem isto, notas sumiriam e parágrafos feitos com div sairiam colados.
@@ -254,6 +282,12 @@ public static partial class EpubReader
                 br.Replace(doc.CreateTextNode(" "));
             var line = doc.CreateElement("p");
             line.TextContent = string.Join(" | ", cells.Select(c => Collapse(c.TextContent)).Where(t => t.Length > 0));
+            foreach (var id in row.QuerySelectorAll("[id]").Select(e => e.Id!).ToList())
+            {
+                var anchor = doc.CreateElement("a");
+                anchor.Id = id;
+                line.Prepend(anchor);
+            }
             row.TextContent = "";
             row.Append(line);
         }
