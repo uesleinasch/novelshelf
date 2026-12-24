@@ -77,7 +77,7 @@ Os executáveis já trazem o runtime do .NET. Não é preciso instalar nada.
 4. **Enviar para o Kindle.** Conecte o Kindle no USB, desbloqueie a tela e clique em **Enviar**. O app gera o livro e copia para o aparelho.
 5. **Ejetar.** Clique em **Ejetar**, na biblioteca ou na página Kindle, e desconecte o cabo. Só depois de ejetar o Kindle atualiza a biblioteca.
    - **Linux:** usa o `gio`, como o gerenciador de arquivos (disco USB e MTP).
-   - **Windows:** usa o "Ejetar" do Explorer.
+   - **Windows:** usa o "Ejetar" do Explorer quando o Kindle aparece como disco. Em MTP não há o que ejetar: o app só avisa que o cabo pode sair.
 
 Na **Biblioteca**, os botões no canto superior direito trocam entre **lista** e **grade de capas**; o app lembra a escolha. Clique com o botão direito numa obra para baixar, enviar, gerar o livro ou remover sem abrir os detalhes.
 
@@ -253,9 +253,26 @@ Alguns sites só abrem depois de uma verificação de navegador. Em **Gerenciar 
 - **Formato.** O Kindle não lê EPUB copiado pelo cabo. O NovelShelf envia **AZW3**. O EPUB fica no PC como cópia universal.
 - **Conexão.** Kindles antigos aparecem como **disco USB**. O Paperwhite de 11ª geração em diante usa **MTP**.
   - **Linux:** os dois funcionam. O MTP passa pelo `gvfs` (`gio`), o mesmo que o GNOME Arquivos usa. Se o Kindle não for encontrado, abra-o uma vez no gerenciador de arquivos e clique em **Procurar Kindle**.
-  - **Windows:** hoje só disco USB. MTP no Windows está no [roadmap](#roadmap).
+  - **Windows:** disco USB e MTP, este pelo WPD, o mesmo que o Explorer usa. **O MTP no Windows está escrito, mas ainda não foi testado com um Kindle de verdade**; o [roteiro de teste](#testar-o-kindle-no-windows) está abaixo.
 - **Substituição.** O arquivo no Kindle tem nome fixo por novel (`<fonte>-<slug>.azw3`, por exemplo `novelmania-overgeared.azw3`) e o mesmo ASIN em todas as versões, então reenviar troca o livro em vez de duplicar.
 - **Capa.** Livros copiados pelo cabo não ganham capa da Amazon. O app grava a miniatura em `system/thumbnails/thumbnail_<ASIN>_EBOK_portrait.jpg`, o mesmo truque do Calibre. Se a pasta não estiver acessível (alguns modelos em MTP), o livro funciona normalmente, só que sem capa na grade.
+
+### Testar o Kindle no Windows
+
+Roteiro para quem tem um Kindle de 11ª geração (ou mais novo) e um PC com Windows. Use um livro de teste e tenha espaço livre para duas cópias dele no aparelho.
+
+1. Feche o Calibre e outros programas que usam o Kindle. Conecte o cabo e desbloqueie a tela.
+2. Abra o Explorer e veja como o Kindle aparece:
+   - **Com letra de unidade** (por exemplo `E:`): é disco USB. Na página **Kindle**, o app deve mostrar "(USB)".
+   - **Sem letra**, em "Este Computador", com "Internal Storage" dentro: é MTP. O app deve mostrar "(MTP)".
+3. Envie um livro. Ele deve aparecer em `documents/NovelShelf`, sem nenhum arquivo `.part` ao lado.
+4. Ejete pelo app, tire o cabo e abra o livro no Kindle. Em MTP o livro chega com o nome terminado em `.part` e é renomeado no fim: **confirme que ele aparece na biblioteca e abre**. Veja também se a capa apareceu.
+5. Avance algumas páginas, conecte de novo, baixe mais um capítulo e reenvie. Deve continuar um livro só, na mesma posição de leitura.
+6. Com um livro grande, tire o cabo no meio do envio. O app deve mostrar um erro e continuar aberto, e a versão antiga deve abrir no Kindle. Reconecte e envie outra vez.
+7. Conecte com a tela bloqueada: o app pode não achar o Kindle. Desbloqueie e espere até 15 segundos, ou clique em **Procurar Kindle**.
+8. Conecte um celular Android junto: ele não pode aparecer no app.
+
+Se algo falhar, abra uma issue com o modelo, a versão do firmware, "USB" ou "MTP" e a mensagem de erro.
 
 ## Arquitetura
 
@@ -289,7 +306,7 @@ tests/
 | `BookExporter` | Monta o EPUB e o AZW3 com ID estável. |
 | `EpubWriter` | EPUB 3 com sumário (`nav` + `ncx`) e saída determinística. |
 | `MobiBook` | Escritor AZW3/KF8: PalmDB, cabeçalhos MOBI/EXTH, esqueleto e fragmentos, NCX, FDST e capa. |
-| `KindleLocator` / `KindleSender` | Acham o Kindle (disco ou MTP via `gio`) e copiam o livro, substituindo o anterior. |
+| `KindleLocator` / `KindleSender` | Acham o Kindle (disco, MTP via `gio` no Linux ou via WPD no Windows) e copiam o livro, substituindo o anterior. |
 | `IComicProvider` | Contrato de quadrinhos: fontes, explorar/buscar, detalhes, capítulos e páginas. |
 | `SuwayomiInstaller` / `SuwayomiServer` | Baixam Java e Suwayomi com checksum fixo, sobem o servidor em `127.0.0.1` e o encerram junto com o app. |
 | `SuwayomiClient` | Cliente GraphQL do Suwayomi: repositório do Project Nox, extensões, opções e WebView de login das fontes e implementação do `IComicProvider`. |
@@ -370,7 +387,7 @@ NOVELSHELF_FLARESOLVERR_ROOT=/tmp/flaresolverr dotnet test
 ## Limitações conhecidas
 
 - **Total de capítulos no Novel Mania.** A página da novel só lista o primeiro volume (o resto vem de uma API que o `robots.txt` do site bloqueia), então o app não mostra o total do site, só quantos capítulos você já baixou. O download não é afetado: ele segue o link "próximo capítulo" e passa por todos os volumes.
-- **Windows + Kindle em MTP** (Paperwhite 11ª geração em diante) ainda não é suportado. No Windows, só Kindles que aparecem como unidade de disco.
+- **Windows + Kindle em MTP** (Paperwhite 11ª geração em diante) ainda não foi testado num aparelho real. Um envio em andamento por MTP não pode ser interrompido pelo app, e o Kindle precisa de espaço para a versão nova e a antiga ao mesmo tempo.
 - O AZW3 ainda não foi testado em todos os modelos de Kindle. Se algo aparecer errado, abra uma issue com o modelo e a versão do firmware.
 - O texto vai sem compressão PalmDoc. O arquivo fica maior, mas a leitura não muda.
 - Imagens dentro dos capítulos de novel são descartadas. Só a capa é usada.
@@ -381,7 +398,7 @@ NOVELSHELF_FLARESOLVERR_ROOT=/tmp/flaresolverr dotnet test
 
 ## Roadmap
 
-- [ ] MTP no Windows (WPD)
+- [ ] Testar o MTP no Windows com um Kindle real
 - [ ] Mais sites de novels
 - [ ] Login e Cloudflare nas fontes de quadrinhos
 - [ ] Compressão PalmDoc no AZW3

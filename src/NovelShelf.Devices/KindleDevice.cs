@@ -6,8 +6,9 @@ public enum KindleConnection
     Mtp,
 }
 
-public sealed record KindleDevice(string Name, string RootPath, KindleConnection Connection)
+public sealed record KindleDevice(string Name, string RootPath, KindleConnection Connection, string? WpdId = null)
 {
+    public string Id => WpdId ?? RootPath;
     public string DocumentsPath => Path.Combine(RootPath, "documents");
     public string ThumbnailsPath => Path.Combine(RootPath, "system", "thumbnails");
 }

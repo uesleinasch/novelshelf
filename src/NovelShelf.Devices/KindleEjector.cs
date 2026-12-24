@@ -6,6 +6,9 @@ public sealed class KindleEjector(IProcessRunner? runner = null)
 
     public async Task EjectAsync(KindleDevice device, CancellationToken ct = default)
     {
+        // Por MTP no Windows não há o que desmontar: a sessão já fecha ao fim de cada envio.
+        if (device.WpdId is not null)
+            return;
         var (file, args) = Command(device);
         int code;
         string output;

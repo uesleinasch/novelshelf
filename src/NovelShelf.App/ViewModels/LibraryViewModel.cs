@@ -415,7 +415,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         {
             if (!kindle.IsConnected)
                 await kindle.DetectAsync();
-            Success("Kindle ejetado", await kindle.EjectSelectedAsync());
+            Success("Pode desconectar", await kindle.EjectSelectedAsync());
         });
     }
 

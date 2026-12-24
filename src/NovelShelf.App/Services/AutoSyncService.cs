@@ -39,6 +39,12 @@ public sealed class AutoSyncService
             _ = SendPendingAsync();
     }
 
+    public void Forget(KindleDevice device)
+    {
+        if (_sendWhenDone?.Id == device.Id)
+            _sendWhenDone = null;
+    }
+
     private void SetStatus(string? status)
     {
         Status = status;
@@ -130,10 +136,16 @@ public sealed class AutoSyncService
         if (_held)
             return;
         var device = _sendWhenDone;
-        _sendWhenDone = null;
         if (device is null || _sending)
+        {
+            _sendWhenDone = null;
             return;
-        if (!Directory.Exists(device.DocumentsPath))
+        }
+        var reachable = await _services.Locator.IsReachableAsync(device);
+        if (_held || _sending || _sendWhenDone?.Id != device.Id)
+            return;
+        _sendWhenDone = null;
+        if (!reachable)
         {
             SetStatus($"O {device.Name} foi desconectado antes do envio.");
             return;

@@ -3,5 +3,8 @@
     <Version>0.6.0</Version>
     <Authors>Ueslei Nascimento</Authors>
     <Product>NovelShelf</Product>
+    <!-- MediaDevices só declara net*-windows, mas não tem dependência do Windows Desktop; o código só a carrega no Windows. -->
+    <AssetTargetFallback>net10.0-windows7.0</AssetTargetFallback>
+    <NoWarn>$(NoWarn);NU1701</NoWarn>
   </PropertyGroup>
 </Project>
