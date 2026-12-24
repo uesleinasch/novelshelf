@@ -51,7 +51,7 @@ public sealed class DownloadService
         {
             await _services.Manga.EnsureStartedAsync();
             await _services.Manga.FlareReady.WaitAsync(ct);
-            await _services.Manga.Client.EnsureKnownAsync(novel.SourceId, novel.RemoteKey!, novel.Title, ct);
+            await _services.Manga.Client.EnsureKnownAsync(novel.SourceId, novel.RemoteKey!, novel.SourceTitle ?? novel.Title, ct);
             _services.Library.UpsertComic(await _services.Manga.Client.GetComicAsync(novel.SourceId, novel.RemoteKey!, ct));
             return Track(novel.Id, await _services.ComicDownloader.DownloadNextAsync(novel.Id, count, progress, ct));
         }

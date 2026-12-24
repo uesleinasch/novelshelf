@@ -182,6 +182,8 @@ public sealed partial class BookExporter(LibraryStore store, AppPaths paths, Pol
     private async Task<byte[]?> GetCoverAsync(LibraryNovel novel, CancellationToken ct)
     {
         var cache = new CoverCache(paths);
+        if (cache.TryReadOwn(novel.BookId) is { } own)
+            return own;
         if (cache.TryRead(novel.Id, novel.CoverUrl) is { } cached)
             return cached;
         if (novel.CoverUrl is null)

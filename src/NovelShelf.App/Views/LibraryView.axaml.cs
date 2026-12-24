@@ -23,6 +23,7 @@ public partial class LibraryView : UserControl
             _viewModel.ConfirmResend = null;
             _viewModel.ConfirmSeries = null;
             _viewModel.ChooseReplacement = null;
+            _viewModel.EditDetails = null;
         }
         _viewModel = DataContext as LibraryViewModel;
         if (_viewModel is not null)
@@ -31,6 +32,7 @@ public partial class LibraryView : UserControl
             _viewModel.ConfirmResend = ConfirmResendAsync;
             _viewModel.ConfirmSeries = ConfirmSeriesAsync;
             _viewModel.ChooseReplacement = ChooseReplacementAsync;
+            _viewModel.EditDetails = EditDetailsAsync;
         }
         ApplyLayout();
     }
@@ -96,6 +98,19 @@ public partial class LibraryView : UserControl
             Title = "Conferir antes de importar",
             Content = new ScrollViewer { Content = panel, MaxHeight = 420 },
             PrimaryButtonText = "Importar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = FAContentDialogButton.Primary,
+        };
+        return await dialog.ShowAsync(TopLevel.GetTopLevel(this)) == FAContentDialogResult.Primary;
+    }
+
+    private async Task<bool> EditDetailsAsync(EditWorkViewModel edit)
+    {
+        var dialog = new FAContentDialog
+        {
+            Title = "Editar detalhes",
+            Content = new EditWorkView { DataContext = edit },
+            PrimaryButtonText = "Salvar",
             CloseButtonText = "Cancelar",
             DefaultButton = FAContentDialogButton.Primary,
         };

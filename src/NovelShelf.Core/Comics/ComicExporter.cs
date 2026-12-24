@@ -46,7 +46,7 @@ public sealed class ComicExporter(LibraryStore store, AppPaths paths, ComicDownl
 
         var options = new ComicPageOptions(profile, comic.RightToLeft, store.GetComicLayout(comic.Id), TextDetector: textDetector?.Invoke(),
             PanelModel: panelModel?.Invoke());
-        var cover = Cover(comic.Id, options);
+        var cover = Cover(comic, options);
         var cache = new ComicPageCache(paths).Open(comic.Id, options);
         var total = volumes.Sum(v => v.Count);
         var done = 0;
@@ -84,6 +84,9 @@ public sealed class ComicExporter(LibraryStore store, AppPaths paths, ComicDownl
         return books;
     }
 
-    private byte[]? Cover(long novelId, ComicPageOptions options) =>
-        new CoverCache(paths).TryRead(novelId, null) is { } bytes ? ComicPageProcessor.ProcessCover(bytes, options.Profile) : null;
+    private byte[]? Cover(LibraryNovel comic, ComicPageOptions options)
+    {
+        var covers = new CoverCache(paths);
+        return (covers.TryReadOwn(comic.BookId) ?? covers.TryRead(comic.Id, null)) is { } bytes ? ComicPageProcessor.ProcessCover(bytes, options.Profile) : null;
+    }
 }

@@ -10,7 +10,7 @@ public sealed partial class LibraryBackup(AppPaths paths)
     private const string SettingsEntry = "settings.json";
     private const string CoversEntry = "covers";
 
-    [GeneratedRegex(@"\A[0-9]+\.(jpg|src)\z")]
+    [GeneratedRegex(@"\A([0-9]+\.(jpg|src)|[0-9a-f]{32}\.jpg)\z")]
     private static partial Regex CoverName { get; }
 
     public void Export(string zipPath)

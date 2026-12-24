@@ -28,7 +28,9 @@ public sealed record LibraryNovel(
     int VolumeSize = 0,
     int? SentVolumeSize = null,
     IReadOnlyList<ChapterRange>? ResendRanges = null,
-    string? Language = null)
+    string? Language = null,
+    string? SourceTitle = null,
+    string? SourceAuthor = null)
 {
     public const string LocalSource = "local";
 
