@@ -18,8 +18,11 @@ public static partial class TextFileReader
         var paragraphs = Paragraphs(text);
         if (paragraphs.Count == 0)
             throw new InvalidOperationException("Este arquivo não tem texto.");
-        return new LocalBook(title, paragraphs.Any(IsHeading) ? SplitByHeading(paragraphs) : SplitByLength(title, paragraphs));
+        return new LocalBook(title, Chapters(title, paragraphs));
     }
+
+    internal static List<LocalChapter> Chapters(string title, List<string> paragraphs) =>
+        paragraphs.Any(IsHeading) ? SplitByHeading(paragraphs) : SplitByLength(title, paragraphs);
 
     internal static string Decode(byte[] content)
     {
@@ -77,7 +80,7 @@ public static partial class TextFileReader
             && inner.Count(EndsSentence) * 2 < inner.Count;
     }
 
-    private static bool EndsSentence(string line) => line.Length > 0 && ".!?…:;\"”»".Contains(line[^1]);
+    internal static bool EndsSentence(string line) => line.Length > 0 && ".!?…:;\"”»".Contains(line[^1]);
 
     private static List<LocalChapter> SplitByHeading(List<string> paragraphs)
     {
@@ -125,13 +128,13 @@ public static partial class TextFileReader
             : parts.Select((p, i) => Chapter($"Parte {i + 1}", p)).ToList();
     }
 
-    private static LocalChapter Chapter(string title, IEnumerable<string> paragraphs) =>
+    internal static LocalChapter Chapter(string title, IEnumerable<string> paragraphs) =>
         new(title, string.Join('\n', paragraphs.Select(p => $"<p>{Escape(p)}</p>")));
 
     private static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
-    private static bool IsHeading(string line) => line.Length <= HeadingLimit && Heading().IsMatch(line);
+    internal static bool IsHeading(string line) => line.Length <= HeadingLimit && Heading().IsMatch(line);
 
-    [GeneratedRegex(@"^(?:(?:cap[íi]tulo|chapter|parte|part)\s+(?:\d+|[ivxlcdm]+)(?:\s*[-–—:.].*)?|(?:cap[íi]tulo|chapter)\s+\d+\s.*[^.,;]|pr[óo]logo|ep[íi]logo|prologue|epilogue)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?!.*\.{3,}\s*\d+$)(?:(?:cap[íi]tulo|chapter|parte|part)\s+(?:\d+|[ivxlcdm]+)(?:\s*[-–—:.].*)?|(?:cap[íi]tulo|chapter)\s+\d+\s.*[^.,;]|pr[óo]logo|ep[íi]logo|prologue|epilogue)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Heading();
 }
