@@ -99,7 +99,7 @@ O botão **Gerar livro** cria o EPUB e o AZW3 sem enviar, para usar em outros le
 
 ### Livros do seu PC
 
-**Importar arquivo**, na Biblioteca, aceita livros em TXT e quadrinhos em CBZ, vários de uma vez.
+**Importar arquivo**, na Biblioteca, aceita livros em TXT e quadrinhos em CBZ ou PDF, vários de uma vez.
 
 Um **TXT** passa a funcionar como uma novel: gera EPUB e AZW3, vai para o Kindle, divide em volumes e aceita estilo próprio.
 
@@ -113,6 +113,12 @@ Um **CBZ** segue o caminho dos quadrinhos: corte, quadro a quadro e volumes.
 - **Capítulos:** cada arquivo é um capítulo. Se ele tiver várias pastas com imagens, cada pasta é um capítulo.
 - **Volume novo depois:** importe com o mesmo nome de série. Se ele entrar antes do que já foi enviado, os volumes afetados são marcados para reenvio.
 - **Páginas:** são copiadas sem alteração para `comics/`. O CBZ em si não é guardado.
+
+Um **PDF** entra como quadrinho: cada página vira uma imagem (até 3000 px no lado maior) e segue as mesmas regras de série do CBZ. É o caminho para HQ e livro escaneado; o texto do PDF não vira livro de texto.
+
+- **Capítulos:** um PDF com mais de 50 páginas é dividido em blocos de 50.
+- **Limites:** até 5000 páginas, sem senha. O PDF em si não é guardado.
+- **Livro grande demais:** se o app avisar que há páginas demais para um arquivo só, use **Dividir em volumes**.
 
 ### Onde ficam os dados
 

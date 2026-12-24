@@ -540,7 +540,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         foreach (var path in paths)
             await Try(path, async () =>
             {
-                if (Path.GetExtension(path).Equals(".cbz", StringComparison.OrdinalIgnoreCase))
+                if (LocalComicImporter.Accepts(path))
                 {
                     comics.Add(await Task.Run(() => services.ComicImporter.Inspect(path)));
                     return;
