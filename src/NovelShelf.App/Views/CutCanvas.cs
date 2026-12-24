@@ -41,6 +41,9 @@ public sealed class CutCanvas : Control
     public static readonly StyledProperty<IReadOnlyList<PanelFrame>?> BubblesProperty =
         AvaloniaProperty.Register<CutCanvas, IReadOnlyList<PanelFrame>?>(nameof(Bubbles));
 
+    public static readonly StyledProperty<bool> IsReadOnlyProperty =
+        AvaloniaProperty.Register<CutCanvas, bool>(nameof(IsReadOnly));
+
     private static readonly IPen BubblePen = new Pen(new SolidColorBrush(Color.FromArgb(0xd0, 0xea, 0x58, 0x0c)), 2, new DashStyle([3, 2], 0));
     private static readonly IPen DetectedPen = new Pen(new SolidColorBrush(Color.FromArgb(0xc0, 0x16, 0xa3, 0x4a)), 2);
     private static readonly IBrush PanelColor = new SolidColorBrush(Color.FromRgb(0x16, 0xa3, 0x4a));
@@ -61,6 +64,7 @@ public sealed class CutCanvas : Control
     private Point _grabStart;
     private PanelFrame? _grabFrame;
     private bool _dragging;
+    private bool _committing;
     private (CutShape Shape, Point Point)? _preview;
 
     [Flags]
@@ -108,6 +112,12 @@ public sealed class CutCanvas : Control
         set => SetValue(RightToLeftProperty, value);
     }
 
+    public bool IsReadOnly
+    {
+        get => GetValue(IsReadOnlyProperty);
+        set => SetValue(IsReadOnlyProperty, value);
+    }
+
     public IReadOnlyList<PanelFrame>? Detected
     {
         get => GetValue(DetectedProperty);
@@ -123,8 +133,9 @@ public sealed class CutCanvas : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == CutsProperty && !_dragging)
+        if (change.Property == CutsProperty && !_committing)
         {
+            _dragging = false;
             _rows = Cuts?.Rows.ToList() ?? [];
             _panels = Cuts?.Panels.ToList() ?? [];
             _panelsInReadingOrder = Cuts?.PanelsInReadingOrder == true;
@@ -134,6 +145,7 @@ public sealed class CutCanvas : Control
         }
         else if (change.Property == SourceProperty || change.Property == EditsPanelsProperty)
         {
+            _dragging = false;
             _selected = null;
             StopPicking();
         }
@@ -141,7 +153,7 @@ public sealed class CutCanvas : Control
 
     public void StartPicking()
     {
-        if (!EditsPanels || _panels.Count < 2)
+        if (IsReadOnly || !EditsPanels || _panels.Count < 2)
             return;
         _picks = [];
         _selected = null;
@@ -175,7 +187,7 @@ public sealed class CutCanvas : Control
     public void Add(CutShape shape, Point? at = null)
     {
         var area = ImageRect;
-        if (area.Width <= 0 || (shape == CutShape.Panel) != EditsPanels)
+        if (IsReadOnly || area.Width <= 0 || (shape == CutShape.Panel) != EditsPanels)
             return;
         StopPicking();
         var (fx, fy) = at is { } point && area.Contains(point)
@@ -212,12 +224,13 @@ public sealed class CutCanvas : Control
 
     public void DeleteSelected()
     {
-        if (_selected is not { } selected)
+        if (IsReadOnly || _selected is not { } selected)
             return;
         if (selected.Shape == CutShape.Row)
             _rows.RemoveAt(selected.Index);
         else
             _panels.RemoveAt(selected.Index);
+        _panelsInReadingOrder &= _panels.Count > 0;
         _selected = null;
         Commit();
     }
@@ -379,7 +392,7 @@ public sealed class CutCanvas : Control
     {
         base.OnPointerPressed(e);
         Focus();
-        if (ImageRect.Width <= 0)
+        if (IsReadOnly || ImageRect.Width <= 0)
             return;
         var point = e.GetPosition(this);
         var hit = HitTest(point);
@@ -469,9 +482,9 @@ public sealed class CutCanvas : Control
         _selected = selectedRow is { } row && _rows.IndexOf(row) is >= 0 and var r ? (CutShape.Row, r)
             : _selected is { Shape: CutShape.Panel } && keptPanels ? _selected
             : null;
-        _dragging = true;
+        _committing = true;
         Cuts = cuts;
-        _dragging = false;
+        _committing = false;
         InvalidateVisual();
     }
 }

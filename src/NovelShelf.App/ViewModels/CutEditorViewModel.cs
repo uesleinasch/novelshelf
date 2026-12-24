@@ -15,6 +15,9 @@ public sealed partial class CutPageItem(int index, PageCut plan, bool isManual) 
     public int Revision { get; set; }
 
     [ObservableProperty]
+    private bool _isStale;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Detail), nameof(IsSuspect))]
     private PageCut _plan = plan;
 
@@ -212,9 +215,10 @@ public sealed partial class CutEditorViewModel : ViewModelBase
         var page = _pages[item.Index];
         var revision = ++item.Revision;
         var plan = await Task.Run(() => ComicPageProcessor.PlanPage(page, _options, cuts));
-        if (plan is null || revision != item.Revision)
+        if (revision != item.Revision)
             return;
-        item.Plan = plan;
+        item.Plan = plan ?? item.Plan;
+        item.IsStale = false;
         OnPropertyChanged(nameof(PageTitle));
     }
 
@@ -253,10 +257,10 @@ public sealed partial class CutEditorViewModel : ViewModelBase
     private bool CanUndo() => _history.CanUndo;
     private bool CanRedo() => _history.CanRedo;
 
-    [RelayCommand(CanExecute = nameof(CanUndo))]
+    [RelayCommand(CanExecute = nameof(CanUndo), AllowConcurrentExecutions = true)]
     private Task UndoAsync() => ShowStoredAsync(_history.Undo());
 
-    [RelayCommand(CanExecute = nameof(CanRedo))]
+    [RelayCommand(CanExecute = nameof(CanRedo), AllowConcurrentExecutions = true)]
     private Task RedoAsync() => ShowStoredAsync(_history.Redo());
 
     private void HistoryChanged()
@@ -274,9 +278,13 @@ public sealed partial class CutEditorViewModel : ViewModelBase
         item.IsManual = cuts is not null;
         if (!Visible.Contains(item))
             OnlySuspect = false;
-        Selected = item;
-        await ReplanAsync(item, cuts);
+        item.IsStale = cuts is null;
         if (ReferenceEquals(Selected, item))
+            OnSelectedChanged(item);
+        else
+            Selected = item;
+        await ReplanAsync(item, cuts);
+        if (cuts is null && !item.IsStale && !item.IsManual && ReferenceEquals(Selected, item))
             OnSelectedChanged(item);
     }
 

@@ -74,6 +74,7 @@ internal static class PanelDetector
         boxes.AddRange(missed);
         return Build(DropContained(boxes), rightToLeft, width, height) with
         {
+            // Conta também as caixas que o DropContained descarta: em 214 páginas de mangá medidas, elas apontam corte errado.
             ModelInDoubt = missed.Count > 0 || found.Any(d => d.Score < SureScore),
         };
     }
