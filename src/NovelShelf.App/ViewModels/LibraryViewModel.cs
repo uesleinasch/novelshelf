@@ -505,15 +505,16 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         try
         {
             await Task.Run(() => services.Backup.PrepareRestore(path));
+            if (services.AutoSync.IsSending)
+                ShowSyncMessage(new SyncMessage("Restaurar backup", "Backup pronto. O app fecha sozinho quando o envio ao Kindle terminar."));
+            while (services.AutoSync.IsSending)
+                await Task.Delay(500);
         }
         finally
         {
             IsBusy = false;
         }
-        if (services.AutoSync.IsSending)
-            ShowSyncMessage(new SyncMessage("Restaurar backup", "Backup pronto para restaurar. Quando o envio ao Kindle terminar, feche e abra o app para concluir."));
-        else
-            (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+        (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
     });
 
     private async Task RunBackupAsync(string title, Func<Task> action)

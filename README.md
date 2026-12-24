@@ -119,7 +119,7 @@ Dentro dela:
 
 Em **Biblioteca**, o botão **Backup** exporta um `.zip` com o banco, as capas e as configurações. O mesmo arquivo serve no Linux e no Windows. Os livros continuam com a mesma identidade, então reenviar ao Kindle substitui em vez de duplicar.
 
-- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho.
+- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar.
 - **Restaurar** troca a biblioteca inteira, não junta as duas. O app fecha e conclui a troca quando você abrir de novo.
 - Antes da troca, a biblioteca atual é salva em `antes-da-restauracao-<data>.zip`, na pasta de dados. Para desfazer, restaure esse arquivo. Essas cópias não são apagadas sozinhas.
 

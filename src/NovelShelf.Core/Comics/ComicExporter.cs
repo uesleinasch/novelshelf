@@ -40,7 +40,7 @@ public sealed class ComicExporter(LibraryStore store, AppPaths paths, ComicDownl
         IReadOnlyList<VolumeSpec> volumes, KindleProfile profile, IProgress<ComicExportProgress>? progress, CancellationToken ct)
     {
         if (volumes.SelectMany(v => stored.Skip(v.First).Take(v.Count)).FirstOrDefault(c => downloader.PageFiles(comic.Id, c).Count == 0) is { } missing)
-            throw new InvalidOperationException($"As páginas de '{missing.Title}' não estão neste PC. Baixe os capítulos de novo antes de converter.");
+            throw new InvalidOperationException($"As páginas de '{missing.Title}' não estão neste PC. Baixe os capítulos de novo ou, se o site tirou o capítulo do ar, copie a pasta comics do PC antigo.");
 
         var options = new ComicPageOptions(profile, comic.RightToLeft, store.GetComicLayout(comic.Id), TextDetector: textDetector?.Invoke(),
             PanelModel: panelModel?.Invoke());

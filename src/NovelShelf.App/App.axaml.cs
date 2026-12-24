@@ -18,7 +18,16 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            new LibraryBackup(AppPaths.Default).ApplyPendingRestore();
+            try
+            {
+                new LibraryBackup(AppPaths.Default).ApplyPendingRestore();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                desktop.MainWindow = RestoreFailedWindow(e.Message);
+                base.OnFrameworkInitializationCompleted();
+                return;
+            }
             var services = new AppServices(AppPaths.Default);
             desktop.ShutdownRequested += (_, _) => services.Manga.Server.StopNow();
             desktop.Exit += (_, _) => services.Manga.Server.StopNow();
@@ -38,6 +47,19 @@ public partial class App : Application
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    private static Window RestoreFailedWindow(string error) => new()
+    {
+        Title = "NovelShelf",
+        Width = 520,
+        SizeToContent = SizeToContent.Height,
+        Content = new TextBlock
+        {
+            Text = $"Não foi possível concluir a restauração do backup.\n\n{error}\n\nFeche programas que estejam usando a pasta {AppPaths.Default.Root} e abra o NovelShelf de novo. A restauração continua de onde parou.",
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Margin = new Thickness(24),
+        },
+    };
 
     private static async Task StartMangaServerAsync(MangaBackend manga)
     {
