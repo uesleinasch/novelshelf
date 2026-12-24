@@ -17,6 +17,16 @@ public sealed class IllusiaSource(PoliteHttpClient http) : INovelSource
     public string Name => "Illusia";
     public Uri BaseUrl { get; } = new("https://illusia.com.br/");
 
+    public string CleanupRules => """
+        /^Combos Pagos$/
+        /^\d+ Capítulos? / Partes? – R\$/
+        /^para quantidades personalizadas, o valor de cada capítulo/
+        /^Ex: A pessoa quer contratar \d+ capítulos/
+        /^Ps\.: Como em a Lenda dos Heróis Galácticos a maioria dos capítulos/
+        /^Chave Pix:/
+        /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+        """;
+
     public bool CanHandle(Uri url) =>
         url.IsAbsoluteUri && url.Host.EndsWith("illusia.com.br", StringComparison.OrdinalIgnoreCase);
 

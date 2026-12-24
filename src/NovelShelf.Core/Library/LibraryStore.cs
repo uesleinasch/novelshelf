@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using NovelShelf.Comics;
 using NovelShelf.Core.Comics;
+using NovelShelf.Core.Html;
 using NovelShelf.Core.Import;
 using NovelShelf.Core.Sources;
 using NovelShelf.Ebook;
@@ -10,7 +11,7 @@ namespace NovelShelf.Core.Library;
 
 public sealed class LibraryStore
 {
-    public const int SchemaVersion = 9;
+    public const int SchemaVersion = 10;
     internal const string NotABackup = "Este arquivo não é um backup do NovelShelf.";
     private const string CorruptBackup = "O banco deste backup está corrompido.";
 
@@ -230,6 +231,16 @@ public sealed class LibraryStore
                 COMMIT;
                 """);
         }
+
+        if (ScalarLong(db, "PRAGMA user_version") < 10)
+        {
+            Execute(db, """
+                BEGIN;
+                ALTER TABLE novels ADD COLUMN cleanup_rules TEXT;
+                PRAGMA user_version = 10;
+                COMMIT;
+                """);
+        }
     }
 
     public IReadOnlyDictionary<int, PageCuts> GetPageCuts(long novelId, string chapterKey)
@@ -292,6 +303,24 @@ public sealed class LibraryStore
                 needs_resend = CASE WHEN sent_at IS NOT NULL AND book_style IS NOT $style THEN 1 ELSE needs_resend END
             WHERE id = $id
             """, ("$style", style?.Normalized().ToJson()), ("$id", novelId));
+    }
+
+    public string? GetCleanupRules(long novelId)
+    {
+        using var db = Open();
+        using var cmd = Command(db, "SELECT cleanup_rules FROM novels WHERE id = $id", [("$id", novelId)]);
+        return cmd.ExecuteScalar() as string;
+    }
+
+    public void SetCleanupRules(long novelId, string? rules)
+    {
+        var valid = CleanupRules.Parse(rules).Rules;
+        using var db = Open();
+        Execute(db, """
+            UPDATE novels SET cleanup_rules = $rules,
+                needs_resend = CASE WHEN sent_at IS NOT NULL AND cleanup_rules IS NOT $rules THEN 1 ELSE needs_resend END
+            WHERE id = $id
+            """, ("$rules", valid.Count == 0 ? null : string.Join('\n', valid)), ("$id", novelId));
     }
 
     public void MarkDefaultStyleChanged()
