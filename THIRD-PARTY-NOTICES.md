@@ -45,6 +45,43 @@ Estes componentes vão no pacote do app e transformam as páginas de um PDF em i
 | PdfPig 0.1.16 (UglyToad) | Apache-2.0 | https://github.com/UglyToad/PdfPig |
 | PDFium 147.0.7690, compilado por Benoît Blanchon (bblanchon.PDFium) | Apache-2.0 | https://github.com/bblanchon/pdfium-binaries |
 
+## Leitura de CBR
+
+O [SharpCompress](https://github.com/adamhathcock/sharpcompress) 0.50.12 (Adam Hathcock, MIT) vai no pacote do app e lê os quadrinhos em RAR.
+
+O código de RAR dele vem do junrar e do UnRAR, de Alexander Roshal, e mantém a restrição da licença do UnRAR. O NovelShelf só lê arquivos RAR; não cria nenhum. O parágrafo que a licença pede para reproduzir:
+
+> UnRAR source code may be used in any software to handle RAR archives without limitations free of charge, but cannot be used to develop RAR (WinRAR) compatible archiver and to re-create RAR compression algorithm, which is proprietary. Distribution of modified UnRAR source code in separate form or as a part of other software is permitted, provided that full text of this paragraph, starting from "UnRAR source code" words, is included in license, or in documentation if license is not available, and in source code comments of resulting package.
+
+## Leitura de DOCX
+
+O [Mammoth](https://github.com/mwilliamson/dotnet-mammoth) 1.13.0 (Michael Williamson, BSD-2-Clause) vai no pacote do app e converte o DOCX em HTML.
+
+```
+Copyright (c) 2015, Michael Williamson
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met: 
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer. 
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution. 
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ## Componentes baixados em tempo de execução
 
 Estes programas **não** fazem parte do NovelShelf nem dos pacotes de release. Eles são baixados dos sites oficiais quando o usuário ativa o suporte a mangás ou a opção de não cortar balões, e o SHA-256 de cada arquivo é conferido.

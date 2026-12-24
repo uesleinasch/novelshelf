@@ -1,6 +1,6 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using NovelShelf.Comics;
 using NovelShelf.Core.Comics;
 
@@ -12,7 +12,7 @@ internal sealed record ExtractedChapter(string Key, string Title, string Folder,
 
 public static partial class ComicArchive
 {
-    private const string NotAComic = "Este arquivo não é um CBZ válido.";
+    private const string NotAComic = "Este arquivo não é um CBZ nem um CBR válido.";
     private const int MaxEntries = 20_000;
     private const int MaxEntrySize = 100 * 1024 * 1024;
     private const long MaxTotalSize = 2L * 1024 * 1024 * 1024;
@@ -28,25 +28,37 @@ public static partial class ComicArchive
             ? order
             : string.CompareOrdinal(a, b));
 
-    public static ComicFileInfo Inspect(string path) => SafeZip.Open(path, NotAComic, zip =>
+    public static ComicFileInfo Inspect(string path)
     {
         var (series, title, number) = ParseName(path);
-        var info = zip.Entries.FirstOrDefault(e => e.FullName.Equals("ComicInfo.xml", StringComparison.OrdinalIgnoreCase)) is { } entry
-            ? SafeZip.ReadXml(SafeZip.Read(entry, MaxInfoSize))
-            : null;
+        XElement? info = null;
+        Walk(path, (_, name, read) =>
+        {
+            if (!name.Equals("ComicInfo.xml", StringComparison.OrdinalIgnoreCase))
+                return true;
+            info = SafeZip.ReadXml(read(MaxInfoSize));
+            return false;
+        });
         string? Field(string name) => info?.Element(name)?.Value.Trim() is { Length: > 0 } value ? value : null;
         number ??= ParseNumber(Field("Number")) ?? ParseNumber(Field("Volume"));
         return new ComicFileInfo(Field("Series") ?? series, title, number ?? 0, Field("Writer"),
             string.Equals(Field("Manga"), "YesAndRightToLeft", StringComparison.OrdinalIgnoreCase));
-    });
+    }
 
-    internal static IReadOnlyList<ExtractedChapter> Extract(string path, string title, string target, CancellationToken ct) => SafeZip.Open(path, NotAComic, zip =>
+    // Um RAR sólido só pode ser lido na ordem em que foi gravado: primeiro os nomes decidem o lugar de cada página, depois as páginas são lidas.
+    internal static IReadOnlyList<ExtractedChapter> Extract(string path, string title, string target, CancellationToken ct)
     {
-        if (zip.Entries.Count > MaxEntries)
-            throw new InvalidOperationException($"Este arquivo tem mais de {MaxEntries} itens.");
-        var folders = zip.Entries
-            .Select(e => (Entry: e, Path: e.FullName.Replace('\\', '/')))
-            .Where(p => IsPage(p.Path))
+        var pages = new List<(int Index, string Path)>();
+        Walk(path, (index, name, _) =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (index >= MaxEntries)
+                throw new InvalidOperationException($"Este arquivo tem mais de {MaxEntries} itens.");
+            if (IsPage(name))
+                pages.Add((index, name));
+            return true;
+        });
+        var folders = pages
             .GroupBy(p => p.Path[..(p.Path.LastIndexOf('/') + 1)].Trim('/'))
             .OrderBy(g => g.Key, NaturalOrder)
             .ToList();
@@ -54,30 +66,48 @@ public static partial class ComicArchive
             throw new InvalidOperationException("Este arquivo não tem páginas.");
 
         var common = CommonFolders(folders.Select(f => f.Key.Split('/')).ToList());
-        var total = 0L;
+        var places = new Dictionary<int, string>();
         var chapters = new List<ExtractedChapter>();
         foreach (var (index, folder) in folders.Index())
         {
             var output = Path.Combine(target, index.ToString(CultureInfo.InvariantCulture));
             Directory.CreateDirectory(output);
-            var count = 0;
-            foreach (var (entry, name) in folder.OrderBy(p => p.Path, NaturalOrder))
-            {
-                ct.ThrowIfCancellationRequested();
-                var bytes = SafeZip.Read(entry, (int)Math.Min(MaxEntrySize, MaxTotalSize - total));
-                total += bytes.Length;
-                var pixels = CoverImage.PixelCount(bytes);
-                if (pixels == 0)
-                    throw new InvalidOperationException($"A página '{name}' não pôde ser lida.");
-                if (pixels > MaxPixels)
-                    throw new InvalidOperationException($"A página '{name}' é grande demais.");
-                File.WriteAllBytes(Path.Combine(output, $"{count++:D5}{ComicDownloader.Extension(bytes)}"), bytes);
-            }
+            foreach (var (number, page) in folder.OrderBy(p => p.Path, NaturalOrder).Index())
+                places[page.Index] = Path.Combine(output, $"{number:D5}");
             var relative = string.Join(" - ", folder.Key.Split('/').Skip(common));
-            chapters.Add(new ExtractedChapter(folder.Key, relative.Length == 0 ? title : $"{title} — {relative}", output, count));
+            chapters.Add(new ExtractedChapter(folder.Key, relative.Length == 0 ? title : $"{title} — {relative}", output, folder.Count()));
         }
+
+        var total = 0L;
+        Walk(path, (index, name, read) =>
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!places.Remove(index, out var place))
+                return true;
+            var bytes = read((int)Math.Min(MaxEntrySize, MaxTotalSize - total));
+            total += bytes.Length;
+            var pixels = CoverImage.PixelCount(bytes);
+            if (pixels == 0)
+                throw new InvalidOperationException($"A página '{name}' não pôde ser lida.");
+            if (pixels > MaxPixels)
+                throw new InvalidOperationException($"A página '{name}' é grande demais.");
+            File.WriteAllBytes(place + ComicDownloader.Extension(bytes), bytes);
+            return places.Count > 0;
+        });
         return chapters;
-    });
+    }
+
+    // O começo do arquivo decide o tipo: há .cbr que é zip e .cbz que é rar.
+    private static void Walk(string path, ArchiveVisitor visit)
+    {
+        if (SafeRar.IsRar(path))
+        {
+            SafeRar.Walk(path, NotAComic, MaxTotalSize, visit);
+            return;
+        }
+        SafeZip.Open(path, NotAComic, zip =>
+            zip.Entries.Index().All(e => visit(e.Index, e.Item.FullName.Replace('\\', '/'), limit => SafeZip.Read(e.Item, limit))));
+    }
 
     private static bool IsPage(string path)
     {

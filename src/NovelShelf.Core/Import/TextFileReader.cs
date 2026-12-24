@@ -8,7 +8,7 @@ public static partial class TextFileReader
 {
     private const int WrappedLineLimit = 100;
     private const int HeadingLimit = 80;
-    private const int PartLength = 40_000;
+    internal const int PartLength = 40_000;
 
     public static LocalBook Read(string title, byte[] content)
     {

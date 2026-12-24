@@ -1,7 +1,5 @@
 using System.IO.Compression;
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using AngleSharp.Dom;
@@ -18,9 +16,6 @@ public static partial class EpubReader
     private const int MaxTextSize = 50 * 1024 * 1024;
     private const int MaxCoverSize = 50 * 1024 * 1024;
     private const long MaxCoverPixels = 100_000_000;
-    private const int MaxImageSize = 50 * 1024 * 1024;
-    private const long MaxImagePixels = 40_000_000;
-    private const long MaxImagesTotal = 150 * 1024 * 1024;
     private const int MaxDepth = 256;
 
     private const string BlockSelector =
@@ -62,7 +57,7 @@ public static partial class EpubReader
                 throw new InvalidOperationException($"Este EPUB está incompleto: falta '{path}'.");
             // XHTML permite <title/> e <script/>; o parser de HTML leria o resto da página como conteúdo deles.
             var doc = new HtmlParser().ParseDocument(SelfClosed().Replace(TextFileReader.Decode(Text(path)), "<$1$2></$1>"));
-            EnsureShallow(doc);
+            EnsureShallow(doc, NotAnEpub);
             return doc;
         }
     }
@@ -98,23 +93,11 @@ public static partial class EpubReader
         var useToc = pages.Count == 1 || toc.Sum(t => t.Count()) > 1;
 
         var coverPath = CoverPath(opf, items, byId);
-        var skipped = spine.Where(i => i.Type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).Select(i => i.Path).ToHashSet();
-        var images = new Dictionary<string, byte[]>();
-        var room = MaxImagesTotal;
-        string? Keep(string path)
+        var images = new BookImages
         {
-            var name = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..32] + ".jpg";
-            if (images.ContainsKey(name))
-                return name;
-            if (skipped.Contains(path) || Picture(package, path) is not { } jpeg || jpeg.Length > room)
-            {
-                skipped.Add(path);
-                return null;
-            }
-            room -= jpeg.Length;
-            images[name] = jpeg;
-            return name;
-        }
+            Skipped = spine.Where(i => i.Type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).Select(i => i.Path).ToHashSet(),
+        };
+        string? Keep(string path) => images.Keep(path, () => package.Has(path) ? package.Bytes(path, BookImages.MaxSize) : null);
 
         var mark = Guid.NewGuid().ToString("N");
         var chapters = new List<LocalChapter>();
@@ -151,7 +134,7 @@ public static partial class EpubReader
             }
         }
         if (chapters.Count == 0)
-            throw new InvalidOperationException(skipped.Count > 0
+            throw new InvalidOperationException(images.Skipped.Count > 0
                 ? "Este EPUB só tem imagens, e nenhuma pôde ser lida. Se for quadrinho, importe em CBZ ou PDF."
                 : "Este arquivo não tem texto.");
 
@@ -162,8 +145,8 @@ public static partial class EpubReader
             Meta(opf, "description").Select(d => Collapse(new HtmlParser().ParseDocument(d).Body?.TextContent ?? "")).FirstOrDefault(d => d.Length > 0),
             Meta(opf, "language").Select(l => l.Replace('_', '-')).FirstOrDefault(l => LanguageTag().IsMatch(l)),
             Cover(package, coverPath),
-            skipped.Count,
-            images);
+            images.Skipped.Count,
+            images.Kept);
     }
 
     private static void EnsureUnlocked(Package package)
@@ -235,23 +218,6 @@ public static partial class EpubReader
         return CoverImage.PixelCount(image) is > 0 and <= MaxCoverPixels ? CoverImage.ToJpeg(image) : null;
     }
 
-    private static byte[]? Picture(Package package, string path)
-    {
-        if (!package.Has(path))
-            return null;
-        try
-        {
-            var image = package.Bytes(path, MaxImageSize);
-            return CoverImage.PixelCount(image) is > 0 and <= MaxImagePixels
-                ? CoverImage.ToJpegWithin(image, KindleProfile.All.Max(p => p.Width), KindleProfile.All.Max(p => p.Height))
-                : null;
-        }
-        catch (Exception e) when (e is InvalidOperationException or InvalidDataException)
-        {
-            return null;
-        }
-    }
-
     private static List<(string? Title, string Html)> Split(IDocument doc, List<TocEntry> entries, string mark, List<string> pictures)
     {
         if (doc.Body is not { } body)
@@ -312,7 +278,7 @@ public static partial class EpubReader
     }
 
     // O sanitizador descarta aside, div e tabela: sem isto, notas sumiriam e parágrafos feitos com div sairiam colados.
-    private static void MakeParagraphs(IDocument doc, IElement body)
+    internal static void MakeParagraphs(IDocument doc, IElement body)
     {
         foreach (var aside in body.QuerySelectorAll("aside").ToList())
         {
@@ -370,13 +336,13 @@ public static partial class EpubReader
     }
 
     // O sanitizador é recursivo: um arquivo com milhares de tags aninhadas derrubaria o app por estouro de pilha.
-    private static void EnsureShallow(IDocument doc)
+    internal static void EnsureShallow(IDocument doc, string invalid)
     {
         var open = new Stack<(INode Node, int Depth)>([(doc, 0)]);
         while (open.TryPop(out var current))
         {
             if (current.Depth > MaxDepth)
-                throw new InvalidOperationException(NotAnEpub);
+                throw new InvalidOperationException(invalid);
             foreach (var child in current.Node.ChildNodes)
                 open.Push((child, current.Depth + 1));
         }
@@ -394,14 +360,14 @@ public static partial class EpubReader
         return IsEmpty(rest) ? chapter.Html : rest;
     }
 
-    private static bool IsEmpty(string html) => PlainText(html).Length == 0 && !html.Contains("<img ");
+    internal static bool IsEmpty(string html) => PlainText(html).Length == 0 && !html.Contains("<img ");
 
     private static IEnumerable<string> Meta(XElement opf, string name) =>
         opf.Named("metadata").Take(1).SelectMany(m => m.Named(name)).Select(e => Clean(e.Value)).Where(v => v.Length > 0);
 
     private static IEnumerable<XElement> Named(this XElement root, string name) => root.Descendants().Where(e => e.Name.LocalName == name);
 
-    private static string Clean(string text) => Collapse(TextFileReader.XmlSafe(text));
+    internal static string Clean(string text) => Collapse(TextFileReader.XmlSafe(text));
 
     private static string Collapse(string text) => Spaces().Replace(text, " ").Trim();
 

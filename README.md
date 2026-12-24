@@ -99,26 +99,28 @@ O botão **Gerar livro** cria o EPUB e o AZW3 sem enviar, para usar em outros le
 
 ### Livros do seu PC
 
-**Importar arquivo**, na Biblioteca, aceita livros em TXT, EPUB ou PDF e quadrinhos em CBZ ou PDF, vários de uma vez.
+**Importar arquivo**, na Biblioteca, aceita livros em TXT, EPUB, DOCX ou PDF e quadrinhos em CBZ, CBR ou PDF, vários de uma vez.
 
-Um **TXT** ou **EPUB** passa a funcionar como uma novel: gera EPUB e AZW3, vai para o Kindle, divide em volumes e aceita estilo próprio.
+Um **TXT**, **EPUB** ou **DOCX** passa a funcionar como uma novel: gera EPUB e AZW3, vai para o Kindle, divide em volumes e aceita estilo próprio.
 
 - **Capítulos do TXT:** uma linha como "Capítulo 3", "Chapter 3 - Título", "Parte II" ou "Prólogo" começa um capítulo. Sem essas linhas, um texto longo é dividido em partes.
 - **Codificação do TXT:** UTF-8, UTF-16 com BOM ou Windows-1252.
 - **EPUB:** capítulos vêm do sumário do livro; título, autor, sinopse, idioma e capa também são lidos. O texto usa o **Estilo do livro**: fontes e CSS do EPUB e links internos ficam de fora. As imagens do texto entram, reduzidas ao tamanho da tela do Kindle; SVG e imagem ilegível ficam de fora (o app avisa quantas). Tabelas viram uma linha de texto por linha. EPUB com DRM não é aceito.
-- **O arquivo original não é alterado.** O app guarda uma cópia do TXT ou do EPUB em `locais/`. Importar o mesmo arquivo de novo abre a obra que já existe.
+- **DOCX:** os títulos do Word (Título 1, Título 2...) viram capítulos; sem eles valem as regras do TXT. Título e autor vêm das propriedades do documento. Imagens e tabelas seguem as regras do EPUB, e cada nota de rodapé vai para o fim do capítulo que a cita. Ficam de fora o sumário do Word, cabeçalho, rodapé, comentários, gráficos, SmartArt e a numeração automática dos títulos; equações viram texto corrido. O formato antigo (.doc) e arquivos com senha não são aceitos: salve como DOCX sem senha.
+- **O arquivo original não é alterado.** O app guarda uma cópia do TXT, do EPUB ou do DOCX em `locais/`. Importar o mesmo arquivo de novo abre a obra que já existe.
 
-Um **CBZ** segue o caminho dos quadrinhos: corte, quadro a quadro e volumes.
+Um **CBZ** ou **CBR** segue o caminho dos quadrinhos: corte, quadro a quadro e volumes.
 
 - **Uma série, uma obra.** Os arquivos da mesma série entram na mesma obra, em ordem (Vol 2 antes de Vol 10). O nome vem do `ComicInfo.xml` ou do nome do arquivo, e dá para corrigir antes de importar.
 - **Capítulos:** cada arquivo é um capítulo. Se ele tiver várias pastas com imagens, cada pasta é um capítulo.
 - **Volume novo depois:** importe com o mesmo nome de série. Se ele entrar antes do que já foi enviado, os volumes afetados são marcados para reenvio.
-- **Páginas:** são copiadas sem alteração para `comics/`. O CBZ em si não é guardado.
+- **Páginas:** são copiadas sem alteração para `comics/`. O arquivo em si não é guardado.
+- **CBR:** aceita RAR4 e RAR5, sólidos ou não. Com senha ou dividido em partes, o app avisa e não importa.
 
 Um **PDF** pode entrar de dois jeitos. O app sugere um pelo conteúdo e você confirma antes de importar:
 
 - **Como texto:** vira um livro, um por arquivo, que segue as regras do TXT. Linhas, hifens de fim de linha e parágrafos cortados entre páginas são juntados; cabeçalho, rodapé e número de página que se repetem saem. Os capítulos vêm dos marcadores do PDF ou de linhas como "Capítulo 3". As imagens ficam de fora (o app avisa quantas), e tabelas e colunas podem sair fora de ordem.
-- **Como páginas:** cada página vira uma imagem (até 3000 px no lado maior) e segue as mesmas regras de série do CBZ. É o caminho para HQ e livro escaneado. Um PDF com mais de 50 páginas é dividido em capítulos de 50.
+- **Como páginas:** cada página vira uma imagem (até 3000 px no lado maior) e segue as mesmas regras de série do CBZ e do CBR. É o caminho para HQ e livro escaneado. Um PDF com mais de 50 páginas é dividido em capítulos de 50.
 - **Trocar o jeito:** um PDF já importado abre a obra que existe. Para importar do outro jeito, remova a obra antes.
 - **Limites:** até 5000 páginas, sem senha. O PDF só é guardado em `locais/` quando entra como texto.
 - **Livro grande demais:** se o app avisar que há páginas demais para um arquivo só, use **Dividir em volumes**.
@@ -138,7 +140,7 @@ Dentro dela:
 | `books/` | EPUB e AZW3 gerados |
 | `covers/` | capas |
 | `comics/` | páginas originais dos quadrinhos baixados ou importados e, em `comics/<obra>/cache/`, as páginas já convertidas |
-| `locais/` | cópia dos TXT, EPUB e PDF de texto que você importou e as imagens do texto |
+| `locais/` | cópia dos TXT, EPUB, DOCX e PDF de texto que você importou e as imagens do texto |
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |
 | `settings.json` | modelo do Kindle e preferências |
 
@@ -146,7 +148,7 @@ Dentro dela:
 
 Em **Biblioteca**, o botão **Backup** exporta um `.zip` com o banco, as capas e as configurações. O mesmo arquivo serve no Linux e no Windows. Os livros continuam com a mesma identidade, então reenviar ao Kindle substitui em vez de duplicar.
 
-- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs, os originais importados (`locais/`; o texto deles está no banco, mas as imagens não: o livro sai com `[imagem]` no lugar até você importar o mesmo EPUB de novo) e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar. Para um quadrinho importado, basta importar os mesmos CBZ de novo: as páginas voltam para a obra.
+- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs, os originais importados (`locais/`; o texto deles está no banco, mas as imagens não: o livro sai com `[imagem]` no lugar até você importar o mesmo arquivo de novo) e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar. Para um quadrinho importado, basta importar os mesmos CBZ de novo: as páginas voltam para a obra.
 - **Restaurar** troca a biblioteca inteira, não junta as duas. O app fecha e conclui a troca quando você abrir de novo.
 - Antes da troca, a biblioteca atual é salva em `antes-da-restauracao-<data>.zip`, na pasta de dados. Para desfazer, restaure esse arquivo. Essas cópias não são apagadas sozinhas.
 

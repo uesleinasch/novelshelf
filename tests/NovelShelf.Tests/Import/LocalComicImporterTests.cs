@@ -234,7 +234,7 @@ public sealed class LocalComicImporterTests : IDisposable
         return png;
     }
 
-    private static uint Crc(ReadOnlySpan<byte> data)
+    internal static uint Crc(ReadOnlySpan<byte> data)
     {
         var crc = uint.MaxValue;
         foreach (var value in data)
