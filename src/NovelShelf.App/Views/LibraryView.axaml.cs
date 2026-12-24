@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using FluentAvalonia.UI.Controls;
 using NovelShelf.App.ViewModels;
+using NovelShelf.Core.Library;
 
 namespace NovelShelf.App.Views;
 
@@ -21,6 +22,7 @@ public partial class LibraryView : UserControl
             _viewModel.PropertyChanged -= OnViewModelChanged;
             _viewModel.ConfirmResend = null;
             _viewModel.ConfirmSeries = null;
+            _viewModel.ChooseReplacement = null;
         }
         _viewModel = DataContext as LibraryViewModel;
         if (_viewModel is not null)
@@ -28,6 +30,7 @@ public partial class LibraryView : UserControl
             _viewModel.PropertyChanged += OnViewModelChanged;
             _viewModel.ConfirmResend = ConfirmResendAsync;
             _viewModel.ConfirmSeries = ConfirmSeriesAsync;
+            _viewModel.ChooseReplacement = ChooseReplacementAsync;
         }
         ApplyLayout();
     }
@@ -97,6 +100,35 @@ public partial class LibraryView : UserControl
             DefaultButton = FAContentDialogButton.Primary,
         };
         return await dialog.ShowAsync(TopLevel.GetTopLevel(this)) == FAContentDialogResult.Primary;
+    }
+
+    private async Task<string?> ChooseReplacementAsync(LibraryNovel work)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } window)
+            return null;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = $"Trocar o arquivo de {work.Title}",
+            FileTypeFilter = [new("Livros") { Patterns = ["*.txt", "*.TXT", "*.epub", "*.EPUB", "*.docx", "*.DOCX", "*.doc", "*.DOC", "*.pdf", "*.PDF"] }],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is not { } path)
+            return null;
+        var dialog = new FAContentDialog
+        {
+            Title = "Trocar arquivo?",
+            Content = new TextBlock
+            {
+                Text = $"O texto de {work.Title} será trocado pelo de {System.IO.Path.GetFileName(path)}, e a cópia do arquivo antigo será apagada do app.\n\n"
+                    + "Título, autor, capa, estilo do livro e divisão em volumes continuam os mesmos."
+                    + (work.SentAt is null ? "" : " No próximo envio, o livro novo substitui o que está no Kindle. Se o texto mudou muito, a posição de leitura pode cair em outro trecho."),
+                TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                MaxWidth = 420,
+            },
+            PrimaryButtonText = "Trocar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = FAContentDialogButton.Close,
+        };
+        return await dialog.ShowAsync(window) == FAContentDialogResult.Primary ? path : null;
     }
 
     private async void OnExportBackup(object? sender, RoutedEventArgs e)

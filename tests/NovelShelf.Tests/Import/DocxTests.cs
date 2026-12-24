@@ -65,9 +65,9 @@ public sealed class DocxTests : IDisposable
     private static string Media(string id, string target, string more = "") =>
         $"<Relationship Id=\"{id}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"{target}\" {more}/>";
 
-    private static byte[] Image()
+    private static byte[] Image(int width = 30)
     {
-        using var bitmap = new SKBitmap(30, 40);
+        using var bitmap = new SKBitmap(width, 40);
         bitmap.Erase(SKColors.Gray);
         using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
@@ -198,6 +198,22 @@ public sealed class DocxTests : IDisposable
         File.Delete(file);
         Assert.Equal((false, 1), (_importer.Import(path) is var again ? (again.Added, again.RestoredImages) : default));
         Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public void Replacing_the_file_replaces_its_images()
+    {
+        string With(int width) => Docx(P("Texto") + Picture("r:embed=\"ok\""), media: Media("ok", "media/image1.png"), extra: ("word/media/image1.png", Image(width)));
+        var work = _importer.Import(With(30)).Work;
+        var folder = LocalImages.FolderFor(_paths, work);
+        var old = Assert.Single(Directory.GetFiles(folder));
+
+        Assert.True(_importer.Replace(work.Id, With(50)).Replaced);
+
+        var name = Assert.Single(LocalImages.Names(Assert.Single(_store.GetChapters(work.Id)).Html));
+        Assert.Equal(Path.Combine(folder, name), Assert.Single(Directory.GetFiles(folder)));
+        Assert.NotEqual(old, Path.Combine(folder, name));
+        Assert.Single(Directory.GetFiles(_importer.FolderFor(work)));
     }
 
     [Theory]
