@@ -26,8 +26,11 @@ public sealed class DownloadService
     public static string LaneOf(LibraryNovel novel) =>
         novel.Kind == WorkKind.Comic ? $"comic:{novel.SourceId}" : novel.SourceId;
 
-    public void Enqueue(LibraryNovel novel, int count) =>
-        Queue.Enqueue(novel.Id, novel.Title, LaneOf(novel), Math.Max(1, count));
+    public void Enqueue(LibraryNovel novel, int count)
+    {
+        if (!novel.IsLocal)
+            Queue.Enqueue(novel.Id, novel.Title, LaneOf(novel), Math.Max(1, count));
+    }
 
     public void RestorePending()
     {

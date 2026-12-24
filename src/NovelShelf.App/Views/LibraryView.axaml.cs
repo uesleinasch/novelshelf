@@ -41,6 +41,19 @@ public partial class LibraryView : UserControl
 
     private static readonly FilePickerFileType BackupFile = new("Backup do NovelShelf") { Patterns = ["*.zip"] };
 
+    private async void OnImportFile(object? sender, RoutedEventArgs e)
+    {
+        if (_viewModel is not { } vm || TopLevel.GetTopLevel(this) is not { } window)
+            return;
+        var files = await window.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Importar arquivo",
+            FileTypeFilter = [new("Livro em texto") { Patterns = ["*.txt", "*.TXT"] }],
+        });
+        if (files.FirstOrDefault()?.TryGetLocalPath() is { } path)
+            await vm.ImportFileAsync(path);
+    }
+
     private async void OnExportBackup(object? sender, RoutedEventArgs e)
     {
         if (_viewModel is not { } vm || TopLevel.GetTopLevel(this) is not { } window)

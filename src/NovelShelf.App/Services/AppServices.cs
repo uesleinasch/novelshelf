@@ -3,6 +3,7 @@ using NovelShelf.Core.Books;
 using NovelShelf.Core.Comics;
 using NovelShelf.Vision;
 using NovelShelf.Core.Downloading;
+using NovelShelf.Core.Import;
 using NovelShelf.Core.Library;
 using NovelShelf.Core.Net;
 using NovelShelf.Core.Sources;
@@ -24,6 +25,7 @@ public sealed class AppServices
         Http = new PoliteHttpClient(TimeSpan.FromSeconds(1.5));
         Sources = new SourceRegistry([new NovelManiaSource(Http), new IllusiaSource(Http)]);
         Library = new LibraryStore(paths.Database);
+        Importer = new LocalImporter(Library, paths);
         Downloader = new ChapterDownloader(Library, Sources);
         Exporter = new BookExporter(Library, paths, Http);
         Locator = new KindleLocator();
@@ -55,6 +57,7 @@ public sealed class AppServices
     public PoliteHttpClient Http { get; }
     public SourceRegistry Sources { get; }
     public LibraryStore Library { get; }
+    public LocalImporter Importer { get; }
     public ChapterDownloader Downloader { get; }
     public BookExporter Exporter { get; }
     public KindleLocator Locator { get; }
