@@ -169,6 +169,30 @@ public sealed class ComicLibraryTests : IDisposable
         Assert.False(File.Exists(book.Azw3Path + ".tmp"));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Chapters_without_files_block_the_book_until_downloaded_again(int lost)
+    {
+        var comic = _store.UpsertComic(_provider.Details("Invencível"));
+        await _downloader.DownloadNextAsync(comic.Id, 2, ct: Ct);
+        var chapters = _store.GetComicChapters(comic.Id);
+        _store.SetPageCuts(comic.Id, chapters[0].Key, 1, new PageCuts { Rows = [0.5] });
+        foreach (var chapter in chapters.Take(lost))
+            Directory.Delete(Path.Combine(_downloader.ChapterRoot(comic.Id), chapter.Folder), recursive: true);
+        var exporter = new ComicExporter(_store, _paths, _downloader);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => exporter.ExportAsync(comic.Id, KindleProfile.Default, ct: Ct));
+        Assert.Contains("não estão neste PC", error.Message);
+        Assert.Empty(Directory.GetFiles(_paths.Books));
+
+        await _downloader.DownloadNextAsync(comic.Id, lost, ct: Ct);
+
+        Assert.Equal(chapters.Select(c => c.Key), _store.GetComicChapters(comic.Id).Select(c => c.Key));
+        Assert.Equal([1], _store.GetPageCuts(comic.Id, chapters[0].Key).Keys);
+        Assert.Equal(2, (await exporter.ExportAsync(comic.Id, KindleProfile.Default, ct: Ct)).ChapterCount);
+    }
+
     [Fact]
     public async Task Export_volumes_converts_only_the_selected_volumes()
     {
