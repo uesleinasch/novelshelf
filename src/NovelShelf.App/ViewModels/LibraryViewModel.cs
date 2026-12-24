@@ -536,8 +536,13 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
     {
         Selected = item;
         var edit = new EditWorkViewModel(item.Novel, item.Cover, services.Covers);
-        if (EditDetails is null || !await EditDetails(edit))
-            return;
+        do
+        {
+            if (EditDetails is null || !await EditDetails(edit))
+                return;
+            edit.Error = IsHolding ? HoldingMessage : null;
+        }
+        while (edit.Error is not null);
         await RunHoldingAsync("Editar detalhes", () =>
         {
             edit.Apply(services.Library);
@@ -559,10 +564,14 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         _ => $" {count} imagens do texto ficaram de fora.",
     };
 
+    private const string HoldingMessage = "Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.";
+
+    private bool IsHolding => IsBusy || services.AutoSync.IsSending;
+
     private Task RunHoldingAsync(string title, Func<Task> action) => RunFileTaskAsync(title, async () =>
     {
-        if (IsBusy || services.AutoSync.IsSending)
-            throw new InvalidOperationException("Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.");
+        if (IsHolding)
+            throw new InvalidOperationException(HoldingMessage);
         IsBusy = true;
         services.AutoSync.HoldSending();
         try

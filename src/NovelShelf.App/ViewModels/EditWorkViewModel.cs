@@ -76,6 +76,6 @@ public sealed partial class EditWorkViewModel : ViewModelBase
             _covers.ForgetOwn(_work.BookId);
         if (_newCover is not null || _hadOwnCover != HasOwnCover)
             store.MarkResendAll(_work.Id);
-        store.SetOwnDetails(_work.Id, Title, Author);
+        store.SetOwnDetails(_work.Id, Title == _work.SourceTitle ? null : Title, Author == _work.SourceAuthor ? null : Author);
     }
 }
