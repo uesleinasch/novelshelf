@@ -133,9 +133,16 @@ public sealed class AutoSyncService
         _sendWhenDone = null;
         if (device is null || _sending)
             return;
-        if (!Directory.Exists(device.DocumentsPath))
+        if (!await _services.Locator.IsReachableAsync(device))
         {
             SetStatus($"O {device.Name} foi desconectado antes do envio.");
+            return;
+        }
+        if (_sending)
+            return;
+        if (_held)
+        {
+            _sendWhenDone = device;
             return;
         }
         var pending = AutoSync.PendingForKindle(_services.Library.GetNovels());
