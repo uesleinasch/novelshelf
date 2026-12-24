@@ -14,8 +14,10 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
     public (LibraryNovel Work, bool Added, int SkippedImages, int RestoredImages) Import(string path)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
-        if (extension is not (".txt" or ".epub" or ".pdf"))
-            throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT, EPUB, CBZ, CBR e PDF.");
+        if (extension == ".doc")
+            throw new InvalidOperationException("O formato antigo do Word (.doc) não é aceito. Abra no Word, salve como DOCX e importe de novo.");
+        if (extension is not (".txt" or ".epub" or ".pdf" or ".docx"))
+            throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT, EPUB, DOCX, CBZ, CBR e PDF.");
         var limit = extension == ".txt" ? MaxTextSize : MaxEpubSize;
         if (new FileInfo(path).Length > limit)
             throw new InvalidOperationException($"Este arquivo passa de {limit / 1024 / 1024} MB, grande demais para um livro de texto.");
@@ -39,6 +41,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
                 {
                     ".txt" => TextFileReader.Read(title, File.ReadAllBytes(path)),
                     ".pdf" => PdfTextReader.Read(title, path),
+                    ".docx" => DocxReader.Read(title, path),
                     _ => EpubReader.Read(title, path),
                 };
             }
@@ -62,7 +65,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
             }
             if (missing.Count > 0)
             {
-                book ??= EpubReader.Read(work.Title, path);
+                book ??= extension == ".docx" ? DocxReader.Read(work.Title, path) : EpubReader.Read(work.Title, path);
                 Directory.CreateDirectory(LocalImages.FolderFor(paths, work));
                 foreach (var name in missing.Where(book.Images!.ContainsKey))
                 {
