@@ -561,7 +561,10 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
             await Try(file.Path, async () =>
             {
                 var series = choices.FirstOrDefault(c => c.Files.Contains(file))?.Chosen ?? file.Info.Series;
-                var (work, result) = await Task.Run(() => services.ComicImporter.Import(file, series));
+                var name = Path.GetFileName(file.Path);
+                ShowSyncMessage(new SyncMessage("Importando", name));
+                var progress = new Progress<string>(p => SyncText = $"{name}: {p}");
+                var (work, result) = await Task.Run(() => services.ComicImporter.Import(file, series, progress));
                 services.Covers.Refresh(work.Id);
                 last = work.Id;
                 done.Add(result switch
