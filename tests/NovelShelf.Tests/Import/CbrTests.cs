@@ -39,14 +39,16 @@ public sealed class CbrTests : IDisposable
     }
 
     // RAR sem compressão (método "store"), nos formatos 4 e 5: só o RAR proprietário cria os comprimidos.
-    private string Rar(string name, int version, params Item[] items)
+    private string Rar(string name, int version, params Item[] items) => Rar(name, version, false, items);
+
+    private string Rar(string name, int version, bool solid, params Item[] items)
     {
         var file = new MemoryStream();
         file.Write(version == 4 ? "Rar!\x1a\x07\0"u8 : "Rar!\x1a\x07\x01\0"u8);
         if (version == 4)
-            Block4(file, 0x73, 0, new byte[6]);
+            Block4(file, 0x73, (ushort)(solid ? 8 : 0), new byte[6]);
         else
-            Block5(file, [1, 0, 0]);
+            Block5(file, [1, 0, (byte)(solid ? 4 : 0)]);
         foreach (var item in items)
         {
             var size = item.DeclaredSize ?? (uint)item.Content.Length;
@@ -103,13 +105,15 @@ public sealed class CbrTests : IDisposable
     }
 
     [Theory]
-    [InlineData(4, "Obra 1.cbr")]
-    [InlineData(5, "Obra 1.cbr")]
-    [InlineData(5, "Obra 1.cbz")]
-    public void Rar_becomes_chapters_with_pages_in_natural_order_whatever_the_extension(int version, string name)
+    [InlineData(4, "Obra 1.cbr", false)]
+    [InlineData(5, "Obra 1.cbr", false)]
+    [InlineData(5, "Obra 1.cbz", false)]
+    [InlineData(4, "Obra 1.cbr", true)]
+    [InlineData(5, "Obra 1.cbr", true)]
+    public void Rar_becomes_chapters_with_pages_in_natural_order_whatever_the_extension(int version, string name, bool solid)
     {
         var info = Encoding.UTF8.GetBytes("<ComicInfo><Series>Outra</Series><Number>7</Number><Writer>Autora</Writer></ComicInfo>");
-        var path = Rar(name, version, new("raiz/Cap 10/1.png", Page), new("raiz/Cap 2/pagina10.png", Image(10, 10)), new("leia.txt", [1, 2]),
+        var path = Rar(name, version, solid, new("raiz/Cap 10/1.png", Page), new("raiz/Cap 2/pagina10.png", Image(10, 10)), new("leia.txt", [1, 2]),
             new("raiz/Cap 2/pagina2.png", Image(20, 20)), new("ComicInfo.xml", info));
 
         var work = Import(path).Work;
@@ -120,6 +124,17 @@ public sealed class CbrTests : IDisposable
         Assert.Equal([400, 100], _downloader.PageFiles(work.Id, chapters[0]).Select(p => CoverImage.PixelCount(File.ReadAllBytes(p))));
         Assert.Equal(Page, File.ReadAllBytes(Assert.Single(_downloader.PageFiles(work.Id, chapters[1]))));
         Assert.Equal(ComicImport.AlreadyThere, Import(path).Result);
+    }
+
+    [Theory]
+    [InlineData(4)]
+    [InlineData(5)]
+    public void Solid_rar_counts_the_items_it_only_skips(int version)
+    {
+        var path = Rar("Obra 1.cbr", version, true, new Item("lixo.bin", [1], DeclaredSize: 3_000_000_000), new Item("1.png", Page));
+
+        Assert.Contains("passa do tamanho", Assert.Throws<InvalidOperationException>(() => Import(path)).Message);
+        Assert.Empty(_store.GetNovels());
     }
 
     [Fact]
