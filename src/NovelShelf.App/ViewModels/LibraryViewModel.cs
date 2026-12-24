@@ -8,6 +8,7 @@ using NovelShelf.App.Services;
 using NovelShelf.Core.Books;
 using NovelShelf.Core.Comics;
 using NovelShelf.Core.Downloading;
+using NovelShelf.Core.Import;
 using NovelShelf.Core.Library;
 using NovelShelf.Devices;
 
@@ -202,6 +203,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
     private bool _isBusy;
 
     public Func<ResendViewModel, Task<bool>>? ConfirmResend { get; set; }
+    public Func<IReadOnlyList<SeriesChoice>, Task<bool>>? ConfirmSeries { get; set; }
 
     [ObservableProperty]
     private bool _isGridView = services.Settings.LibraryGrid;
@@ -500,14 +502,79 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
     [ObservableProperty]
     private bool _isFileTaskRunning;
 
-    public Task ImportFileAsync(string path) => RunFileTaskAsync("Importar arquivo", async () =>
+    public Task ImportFilesAsync(IReadOnlyList<string> paths) => RunFileTaskAsync("Importar arquivo", async () =>
     {
-        var (work, added) = await Task.Run(() => services.Importer.Import(path));
-        Reload(work.Id);
-        ShowSyncMessage(new SyncMessage("Importar arquivo", added
-            ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos."
-            : $"Este arquivo já está na biblioteca: {work.Title}."));
+        if (IsBusy || services.AutoSync.IsSending)
+            throw new InvalidOperationException("Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.");
+        IsBusy = true;
+        try
+        {
+            await ImportAsync(paths);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     });
+
+    private async Task ImportAsync(IReadOnlyList<string> paths)
+    {
+        var done = new List<string>();
+        var failed = new List<string>();
+        async Task Try(string path, Func<Task> action)
+        {
+            try
+            {
+                await action();
+            }
+            catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
+            {
+                failed.Add($"{Path.GetFileName(path)}: {e.Message}");
+            }
+        }
+
+        var comics = new List<ComicFile>();
+        long? last = null;
+        foreach (var path in paths)
+            await Try(path, async () =>
+            {
+                if (Path.GetExtension(path).Equals(".cbz", StringComparison.OrdinalIgnoreCase))
+                {
+                    comics.Add(await Task.Run(() => services.ComicImporter.Inspect(path)));
+                    return;
+                }
+                var (work, added) = await Task.Run(() => services.Importer.Import(path));
+                last = work.Id;
+                done.Add(added
+                    ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos."
+                    : $"{Path.GetFileName(path)} já está na biblioteca: {work.Title}.");
+            });
+
+        var choices = comics.Where(c => c.Work is null).GroupBy(c => LocalComicImporter.SeriesKey(c.Info.Series))
+            .Select(g => new SeriesChoice(g.ToList())).ToList();
+        if (choices.Count > 0 && (ConfirmSeries is null || !await ConfirmSeries(choices)))
+            comics.RemoveAll(c => c.Work is null);
+
+        foreach (var file in comics)
+            await Try(file.Path, async () =>
+            {
+                var series = choices.FirstOrDefault(c => c.Files.Contains(file))?.Chosen ?? file.Info.Series;
+                var (work, result) = await Task.Run(() => services.ComicImporter.Import(file, series));
+                services.Covers.Refresh(work.Id);
+                last = work.Id;
+                done.Add(result switch
+                {
+                    ComicImport.Added => $"{Path.GetFileName(file.Path)} entrou em {work.Title}.",
+                    ComicImport.PagesRestored => $"As páginas de {Path.GetFileName(file.Path)} voltaram para {work.Title}.",
+                    _ => $"{Path.GetFileName(file.Path)} já está na biblioteca: {work.Title}.",
+                });
+            });
+
+        if (last is { } id)
+            Reload(id);
+        if (done.Count + failed.Count > 0)
+            ShowSyncMessage(new SyncMessage("Importar arquivo", string.Join('\n', failed.Concat(done)), IsError: failed.Count > 0));
+    }
 
     public Task ExportBackupAsync(string path) => RunFileTaskAsync("Backup", async () =>
     {
