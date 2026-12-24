@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>0.6.0</Version>
+    <Version>0.7.0</Version>
     <Authors>Ueslei Nascimento</Authors>
     <Product>NovelShelf</Product>
     <!-- MediaDevices só declara net*-windows, mas não tem dependência do Windows Desktop; o código só a carrega no Windows. -->
