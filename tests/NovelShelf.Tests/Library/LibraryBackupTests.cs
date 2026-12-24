@@ -23,6 +23,8 @@ public sealed class LibraryBackupTests : IDisposable
     public void Restoring_on_another_pc_keeps_kindle_identity_and_state()
     {
         var before = Fill(_old, "Obra");
+        new LibraryStore(_old.Database).SetCleanupRules(before.Id, "aviso");
+        before = new LibraryStore(_old.Database).GetNovel(before.Id)!;
         File.WriteAllText(Path.Combine(_old.Covers, $"{before.Id}.jpg"), "capa");
         File.WriteAllText(Path.Combine(_old.Covers, $"{before.Id}.jpg.tmp"), "lixo");
         File.WriteAllText(Path.Combine(_old.Books, "obra.azw3"), "livro");
@@ -42,6 +44,7 @@ public sealed class LibraryBackupTests : IDisposable
         Assert.Equal(BookExporter.FileNameFor(before), BookExporter.FileNameFor(after));
         Assert.Equal((before.SentAt, before.SentChapterCount), (after.SentAt, after.SentChapterCount));
         Assert.Equal("<p>Obra</p>", Assert.Single(store.GetChapters(after.Id)).Html);
+        Assert.Equal("aviso", store.GetCleanupRules(after.Id));
         Assert.Equal([$"{before.Id}.jpg"], Directory.GetFiles(_new.Covers).Select(Path.GetFileName));
         Assert.Equal("{\"LibraryGrid\":true}", File.ReadAllText(_new.Settings));
         Assert.False(Directory.Exists(_new.PendingRestore));
@@ -155,11 +158,11 @@ public sealed class LibraryBackupTests : IDisposable
     }
 
     [Fact]
-    public void Backup_from_schema_8_gets_the_language_column()
+    public void Backup_from_schema_8_gets_the_new_columns()
     {
         Fill(_old, "Obra");
         using (var db = Connect(_old.Database))
-            Run(db, "ALTER TABLE novels DROP COLUMN language; PRAGMA user_version = 8;");
+            Run(db, "ALTER TABLE novels DROP COLUMN language; ALTER TABLE novels DROP COLUMN cleanup_rules; PRAGMA user_version = 8;");
         var copy = Path.Combine(_dir, "v8.db");
         File.Copy(_old.Database, copy);
         using (var zip = ZipFile.Open(_zip, ZipArchiveMode.Create))
@@ -168,6 +171,7 @@ public sealed class LibraryBackupTests : IDisposable
         Restore(_new);
 
         Assert.All(new LibraryStore(_new.Database).GetNovels(), n => Assert.Null(n.Language));
+        Assert.Null(new LibraryStore(_new.Database).GetCleanupRules(1));
         using var restored = Connect(_new.Database);
         using var cmd = restored.CreateCommand();
         cmd.CommandText = "PRAGMA user_version";

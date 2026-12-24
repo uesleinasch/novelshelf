@@ -119,6 +119,7 @@ public sealed class AutoSyncTests
                     ALTER TABLE novels DROP COLUMN sent_volume_size;
                     ALTER TABLE novels DROP COLUMN resend_ranges;
                     ALTER TABLE novels DROP COLUMN language;
+                    ALTER TABLE novels DROP COLUMN cleanup_rules;
                     PRAGMA user_version = 4;
                     """;
                 cmd.ExecuteNonQuery();

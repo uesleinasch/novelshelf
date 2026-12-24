@@ -27,7 +27,7 @@ public sealed class AppServices
         Library = new LibraryStore(paths.Database);
         Importer = new LocalImporter(Library, paths);
         Downloader = new ChapterDownloader(Library, Sources);
-        Exporter = new BookExporter(Library, paths, Http);
+        Exporter = new BookExporter(Library, paths, Http, Sources);
         Locator = new KindleLocator();
         Sender = new KindleSender();
         Ejector = new KindleEjector();
