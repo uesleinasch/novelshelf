@@ -69,6 +69,8 @@ public sealed class EpubReaderTests : IDisposable
         Assert.Equal(chapters.Select(c => (c.Title, c.XhtmlBody)), book.Chapters.Select(c => (c.Title, c.Html)));
     }
 
+    private static string LocalImageTag(LocalBook book) => $"<img src=\"local:{Assert.Single(book.Images!).Key}\" alt=\"\" />";
+
     [Fact]
     public void Epub2_toc_joins_split_files_and_splits_anchored_chapters()
     {
@@ -97,7 +99,7 @@ public sealed class EpubReaderTests : IDisposable
             ("OPS/Texto/depois.xhtml", Page("<p>d</p>"))));
 
         Assert.Equal(
-            [("Início", "<p>Dedicatória</p>"), ("Um", "<p>a</p>\n<p>ainda um</p>"), ("Dois", "<p>b</p>"), ("Três", "<blockquote><p>c</p>\n</blockquote>"), ("Quatro", "<p>d</p>")],
+            [("Início", "<p>Dedicatória</p>"), ("Um", "<p>a</p>\n<p>ainda um</p>"), ("Dois", "<p>b</p>"), ("Três", "<blockquote><p>c</p>\n</blockquote>"), ("Quatro", $"<p>{LocalImageTag(book)}</p>\n<p>d</p>")],
             book.Chapters.Select(c => (c.Title, c.Html)));
         Assert.Equal(("es", 1), (book.Language, book.SkippedImages));
         Assert.NotNull(book.Cover);
@@ -177,6 +179,93 @@ public sealed class EpubReaderTests : IDisposable
             ("OPS/a.xhtml", Page(string.Concat(Enumerable.Repeat("<div>", 20_000)) + "x")))));
     }
 
+    private string Illustrated() => Epub(
+        Opf(Item("capa", "capa.xhtml") + Item("a", "a.xhtml") + Item("f", "f.xhtml") + Item("nav", "nav.xhtml", extra: "properties=\"nav\"")
+            + Item("c", "c.png", "image/png", "properties=\"cover-image\""), """<itemref idref="capa"/><itemref idref="a"/><itemref idref="f"/>"""),
+        ("OPS/nav.xhtml", Page("<nav epub:type=\"toc\"><ol><li><a href=\"a.xhtml#c1\">Um</a></li><li><a href=\"a.xhtml#c2\">Dois</a></li><li><a href=\"f.xhtml\">Mapa</a></li></ol></nav>")),
+        ("OPS/capa.xhtml", Page("<svg xmlns:xlink=\"http://www.w3.org/1999/xlink\"><image xlink:href=\"c.png\"/></svg>")),
+        ("OPS/a.xhtml", Page("<h2 id=\"c1\">Um</h2><p>a <img src=\"img/1.png\" alt=\"&quot;A&quot; &lt;&amp; b\"/></p><p>&lt;img src=\"img/x\"</p><div><picture><img src=\"img/1.png\"/></picture></div>"
+            + "<h2 id=\"c2\">Dois</h2><p>b</p><img src=\"ruim.png\"/><img src=\"v.svg\"/><img src=\"../../fora.png\"/><img src=\"bomba.png\"/>")),
+        ("OPS/f.xhtml", Page("<svg xmlns:xlink=\"http://www.w3.org/1999/xlink\"><image xlink:href=\"grande.png\"/></svg>")),
+        ("OPS/c.png", Picture), ("OPS/img/1.png", Picture), ("OPS/grande.png", Large), ("OPS/ruim.png", "não é imagem"), ("OPS/v.svg", "<svg/>"),
+        ("OPS/bomba.png", Bomb()));
+
+    private static readonly byte[] Large = Png(2472, 100);
+
+    private static byte[] Png(int width, int height)
+    {
+        using var bitmap = new SKBitmap(width, height);
+        using var png = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+        return png.ToArray();
+    }
+
+    private static byte[] Bomb()
+    {
+        var png = Png(1, 1);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), 30_000);
+        System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), 30_000);
+        return png;
+    }
+
+    [Fact]
+    public void Images_stay_in_their_chapters_and_unreadable_ones_are_counted()
+    {
+        var book = EpubReader.Read("arquivo", Illustrated());
+
+        Assert.Equal(["Um", "Dois", "Mapa"], book.Chapters.Select(c => c.Title));
+        Assert.Equal([2, 0, 1], book.Chapters.Select(c => LocalImages.Names(c.Html).Count()));
+        Assert.Equal((4, 2), (book.SkippedImages, book.Images!.Count));
+        var images = XDocument.Parse($"<r>{book.Chapters[0].Html}</r>").Descendants("img").ToList();
+        Assert.Equal(["\"A\" <& b", ""], images.Select(i => i.Attribute("alt")!.Value));
+        using var map = SKBitmap.Decode(book.Images[LocalImages.Names(book.Chapters[2].Html).Single()]);
+        Assert.Equal((1236, 50), (map.Width, map.Height));
+    }
+
+    [Fact]
+    public async Task Images_reach_both_books_and_come_back_after_a_lost_folder()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var paths = new AppPaths(Path.Combine(_dir, "dados"));
+        paths.EnsureCreated();
+        var store = new LibraryStore(paths.Database);
+        var importer = new LocalImporter(store, paths);
+        var file = Illustrated();
+        var work = importer.Import(file).Work;
+        using var http = new PoliteHttpClient(TimeSpan.Zero);
+        var exporter = new BookExporter(store, paths, http);
+
+        void Complete(ExportedBook book)
+        {
+            Assert.Equal(0, book.MissingImages);
+            var again = EpubReader.Read("arquivo", book.EpubPath!);
+            Assert.Equal((0, 2), (again.SkippedImages, again.Images!.Count));
+            Assert.Equal([2, 0, 1], again.Chapters.Select(c => LocalImages.Names(c.Html).Count()));
+
+            var reader = new NovelShelf.Ebook.Tests.Kf8Reader(File.ReadAllBytes(book.Azw3Path));
+            var html = System.Text.Encoding.UTF8.GetString(reader.Text);
+            var embeds = System.Text.RegularExpressions.Regex.Matches(html, "<img src=\"kindle:embed:([0-9A-V]{4})\\?mime=image/jpeg\"").Select(m => m.Groups[1].Value).ToList();
+            Assert.Equal(["0001", "0001", "0002"], embeds);
+            Assert.DoesNotContain("local:", html);
+            foreach (var index in new[] { 0, 1 })
+                Assert.True(NovelShelf.Comics.CoverImage.IsJpeg(reader.Record((int)reader.FirstImageIndex + index)));
+        }
+
+        Complete(await exporter.ExportAsync(work.Id, ct: ct));
+
+        Directory.Delete(importer.FolderFor(work), recursive: true);
+        var poor = await exporter.ExportAsync(work.Id, ct: ct);
+        Assert.Equal(2, poor.MissingImages);
+        var text = EpubReader.Read("arquivo", poor.EpubPath!);
+        Assert.Equal(0, text.SkippedImages);
+        Assert.Contains("[imagem: \"A\"", XDocument.Parse($"<r>{text.Chapters[0].Html}</r>").Root!.Value);
+
+        var back = importer.Import(file);
+        Assert.Equal((false, 2), (back.Added, back.RestoredImages));
+        Complete(await exporter.ExportAsync(work.Id, ct: ct));
+        importer.Forget(work);
+        Assert.Empty(Directory.GetDirectories(paths.Locals));
+    }
+
     [Fact]
     public async Task Imported_epub_is_a_work_with_cover_and_language_in_the_exported_book()
     {
@@ -188,7 +277,7 @@ public sealed class EpubReaderTests : IDisposable
             "<dc:creator>Autor</dc:creator><dc:language>en</dc:language>"),
             ("OPS/a.xhtml", Page("<p>a</p><img src=\"x.png\"/>")), ("OPS/c.png", Picture));
 
-        var (work, added, skipped) = importer.Import(file);
+        var (work, added, skipped, _) = importer.Import(file);
 
         Assert.Equal((true, 1, "Livro", "Autor", "en"), (added, skipped, work.Title, work.Author, work.Language));
         Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(Assert.Single(Directory.GetFiles(importer.FolderFor(work)))));

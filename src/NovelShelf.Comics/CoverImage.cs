@@ -19,6 +19,17 @@ public static class CoverImage
         return Raster.Decode(bytes, color: true)?.EncodeJpeg(quality);
     }
 
+    public static byte[]? ToJpegWithin(byte[] bytes, int maxWidth, int maxHeight, int quality = 90)
+    {
+        var (width, height) = Raster.Measure(bytes);
+        if (width == 0 || height == 0)
+            return null;
+        var scale = Math.Min((double)maxWidth / width, (double)maxHeight / height);
+        return scale >= 1
+            ? ToJpeg(bytes, quality)
+            : Raster.Decode(bytes, color: true)?.Resize(Math.Max(1, (int)(width * scale)), Math.Max(1, (int)(height * scale))).EncodeJpeg(quality);
+    }
+
     public static byte[] WithVolumeBadge(byte[] cover, int volume, int quality = 90)
     {
         using var stream = new SKMemoryStream(cover);

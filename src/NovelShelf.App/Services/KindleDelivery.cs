@@ -5,7 +5,7 @@ using NovelShelf.Devices;
 
 namespace NovelShelf.App.Services;
 
-public sealed record DeliveryResult(int Volumes, int ChapterCount, string TargetFolder, IReadOnlyList<string> Removed);
+public sealed record DeliveryResult(int Volumes, int ChapterCount, string TargetFolder, IReadOnlyList<string> Removed, int MissingImages);
 
 public sealed class KindleDelivery(AppServices services)
 {
@@ -38,6 +38,6 @@ public sealed class KindleDelivery(AppServices services)
         }
         services.Library.MarkSent(work.Id, export.TotalChapters);
         return new DeliveryResult(export.Books.Count, export.TotalChapters,
-            Path.Combine(device.DocumentsPath, KindleSender.Folder), removed);
+            Path.Combine(device.DocumentsPath, KindleSender.Folder), removed, export.MissingImages);
     }
 }

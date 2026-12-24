@@ -9,4 +9,5 @@ public sealed record LocalBook(
     string? Synopsis = null,
     string? Language = null,
     byte[]? Cover = null,
-    int SkippedImages = 0);
+    int SkippedImages = 0,
+    IReadOnlyDictionary<string, byte[]>? Images = null);

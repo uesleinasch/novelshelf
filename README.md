@@ -105,7 +105,7 @@ Um **TXT** ou **EPUB** passa a funcionar como uma novel: gera EPUB e AZW3, vai p
 
 - **Capítulos do TXT:** uma linha como "Capítulo 3", "Chapter 3 - Título", "Parte II" ou "Prólogo" começa um capítulo. Sem essas linhas, um texto longo é dividido em partes.
 - **Codificação do TXT:** UTF-8, UTF-16 com BOM ou Windows-1252.
-- **EPUB:** capítulos vêm do sumário do livro; título, autor, sinopse, idioma e capa também são lidos. O texto usa o **Estilo do livro**: fontes e CSS do EPUB, links internos e, por enquanto, as imagens do texto ficam de fora (o app avisa quantas). Tabelas viram uma linha de texto por linha. EPUB com DRM não é aceito.
+- **EPUB:** capítulos vêm do sumário do livro; título, autor, sinopse, idioma e capa também são lidos. O texto usa o **Estilo do livro**: fontes e CSS do EPUB e links internos ficam de fora. As imagens do texto entram, reduzidas ao tamanho da tela do Kindle; SVG e imagem ilegível ficam de fora (o app avisa quantas). Tabelas viram uma linha de texto por linha. EPUB com DRM não é aceito.
 - **O arquivo original não é alterado.** O app guarda uma cópia do TXT ou do EPUB em `locais/`. Importar o mesmo arquivo de novo abre a obra que já existe.
 
 Um **CBZ** segue o caminho dos quadrinhos: corte, quadro a quadro e volumes.
@@ -136,7 +136,7 @@ Dentro dela:
 | `books/` | EPUB e AZW3 gerados |
 | `covers/` | capas |
 | `comics/` | páginas originais dos quadrinhos baixados ou importados e, em `comics/<obra>/cache/`, as páginas já convertidas |
-| `locais/` | cópia dos TXT e EPUB que você importou |
+| `locais/` | cópia dos TXT e EPUB que você importou e as imagens do texto |
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |
 | `settings.json` | modelo do Kindle e preferências |
 
@@ -144,7 +144,7 @@ Dentro dela:
 
 Em **Biblioteca**, o botão **Backup** exporta um `.zip` com o banco, as capas e as configurações. O mesmo arquivo serve no Linux e no Windows. Os livros continuam com a mesma identidade, então reenviar ao Kindle substitui em vez de duplicar.
 
-- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs, os originais importados (`locais/`; o texto deles está no banco, então a obra continua completa) e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar. Para um quadrinho importado, basta importar os mesmos CBZ de novo: as páginas voltam para a obra.
+- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs, os originais importados (`locais/`; o texto deles está no banco, mas as imagens não: o livro sai com `[imagem]` no lugar até você importar o mesmo EPUB de novo) e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar. Para um quadrinho importado, basta importar os mesmos CBZ de novo: as páginas voltam para a obra.
 - **Restaurar** troca a biblioteca inteira, não junta as duas. O app fecha e conclui a troca quando você abrir de novo.
 - Antes da troca, a biblioteca atual é salva em `antes-da-restauracao-<data>.zip`, na pasta de dados. Para desfazer, restaure esse arquivo. Essas cópias não são apagadas sozinhas.
 

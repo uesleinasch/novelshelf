@@ -28,10 +28,10 @@ public sealed class LocalImporterTests : IDisposable
     [Fact]
     public void Same_file_twice_is_one_work_even_when_renamed()
     {
-        var (first, added, _) = _importer.Import(_file);
+        var (first, added, _, _) = _importer.Import(_file);
         var renamed = Path.Combine(_dir, "Outro nome.txt");
         File.Copy(_file, renamed);
-        var (second, addedAgain, _) = _importer.Import(renamed);
+        var (second, addedAgain, _, _) = _importer.Import(renamed);
 
         Assert.True(added);
         Assert.False(addedAgain);
@@ -45,7 +45,7 @@ public sealed class LocalImporterTests : IDisposable
     [Fact]
     public async Task Exported_book_keeps_its_name_without_the_original()
     {
-        var (work, _, _) = _importer.Import(_file);
+        var (work, _, _, _) = _importer.Import(_file);
         Assert.Single(Directory.GetFiles(_importer.FolderFor(work)));
         _importer.Forget(work);
         Assert.False(Directory.Exists(_importer.FolderFor(work)));

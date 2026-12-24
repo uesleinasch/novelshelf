@@ -120,7 +120,7 @@ public partial class LibraryView : UserControl
             Content = new TextBlock
             {
                 Text = "As obras, capas e configurações deste PC serão trocadas pelas do backup. Uma cópia da biblioteca atual fica salva na pasta de dados.\n\n"
-                    + "As páginas de mangás e HQs não vão no backup: o que não estiver neste PC precisa ser baixado de novo.\n\n"
+                    + "As páginas de mangás e HQs não vão no backup: o que não estiver neste PC precisa ser baixado de novo. As imagens de livros importados também ficam de fora: importe o arquivo de novo para repor.\n\n"
                     + "O app vai fechar; abra de novo para concluir.",
                 TextWrapping = Avalonia.Media.TextWrapping.Wrap,
                 MaxWidth = 420,

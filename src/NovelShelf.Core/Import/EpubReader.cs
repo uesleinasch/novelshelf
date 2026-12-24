@@ -1,5 +1,7 @@
 using System.IO.Compression;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using AngleSharp.Dom;
@@ -16,6 +18,9 @@ public static partial class EpubReader
     private const int MaxTextSize = 50 * 1024 * 1024;
     private const int MaxCoverSize = 50 * 1024 * 1024;
     private const long MaxCoverPixels = 100_000_000;
+    private const int MaxImageSize = 50 * 1024 * 1024;
+    private const long MaxImagePixels = 40_000_000;
+    private const long MaxImagesTotal = 150 * 1024 * 1024;
     private const int MaxDepth = 256;
 
     private const string BlockSelector =
@@ -93,18 +98,45 @@ public static partial class EpubReader
         var useToc = pages.Count == 1 || toc.Sum(t => t.Count()) > 1;
 
         var coverPath = CoverPath(opf, items, byId);
-        var images = spine.Where(i => i.Type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).Select(i => i.Path).ToHashSet();
+        var skipped = spine.Where(i => i.Type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)).Select(i => i.Path).ToHashSet();
+        var images = new Dictionary<string, byte[]>();
+        var room = MaxImagesTotal;
+        string? Keep(string path)
+        {
+            var name = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(path)))[..32] + ".jpg";
+            if (images.ContainsKey(name))
+                return name;
+            if (skipped.Contains(path) || Picture(package, path) is not { } jpeg || jpeg.Length > room)
+            {
+                skipped.Add(path);
+                return null;
+            }
+            room -= jpeg.Length;
+            images[name] = jpeg;
+            return name;
+        }
+
+        var mark = Guid.NewGuid().ToString("N");
         var chapters = new List<LocalChapter>();
         string? pending = null;
         foreach (var page in pages)
         {
             var doc = package.Html(page);
-            images.UnionWith(doc.QuerySelectorAll("img[src], image")
-                .Select(i => i.GetAttribute("src") ?? i.GetAttribute("href") ?? i.GetAttribute("xlink:href"))
-                .OfType<string>().Select(src => Resolve(page, src).Path));
-            foreach (var (title, html) in Split(doc, useToc ? toc[page].ToList() : []))
+            var pictures = new List<string>();
+            foreach (var image in doc.QuerySelectorAll("img[src], image").Reverse().ToList())
             {
-                if (PlainText(html).Length == 0)
+                if ((image.GetAttribute("src") ?? image.GetAttribute("href") ?? image.GetAttribute("xlink:href")) is not { } src)
+                    continue;
+                var path = Resolve(page, src).Path;
+                if ((path == coverPath && page == pages[0]) || Keep(path) is not { } name)
+                    continue;
+                var outer = image.Closest("svg, picture") ?? image;
+                outer.Parent!.InsertBefore(doc.CreateTextNode($"{mark}i{pictures.Count}_"), outer.NextSibling);
+                pictures.Add(LocalImages.Mark(name, Clean(image.GetAttribute("alt") ?? "")));
+            }
+            foreach (var (title, html) in Split(doc, useToc ? toc[page].ToList() : [], mark, pictures))
+            {
+                if (IsEmpty(html))
                 {
                     pending = title ?? pending;
                     continue;
@@ -118,11 +150,9 @@ public static partial class EpubReader
                 pending = null;
             }
         }
-        if (coverPath is not null)
-            images.Remove(coverPath);
         if (chapters.Count == 0)
-            throw new InvalidOperationException(images.Count > 0
-                ? "Este EPUB só tem imagens. Se for quadrinho, importe em CBZ ou PDF."
+            throw new InvalidOperationException(skipped.Count > 0
+                ? "Este EPUB só tem imagens, e nenhuma pôde ser lida. Se for quadrinho, importe em CBZ ou PDF."
                 : "Este arquivo não tem texto.");
 
         return new LocalBook(
@@ -132,7 +162,8 @@ public static partial class EpubReader
             Meta(opf, "description").Select(d => Collapse(new HtmlParser().ParseDocument(d).Body?.TextContent ?? "")).FirstOrDefault(d => d.Length > 0),
             Meta(opf, "language").Select(l => l.Replace('_', '-')).FirstOrDefault(l => LanguageTag().IsMatch(l)),
             Cover(package, coverPath),
-            images.Count);
+            skipped.Count,
+            images);
     }
 
     private static void EnsureUnlocked(Package package)
@@ -204,12 +235,28 @@ public static partial class EpubReader
         return CoverImage.PixelCount(image) is > 0 and <= MaxCoverPixels ? CoverImage.ToJpeg(image) : null;
     }
 
-    private static List<(string? Title, string Html)> Split(IDocument doc, List<TocEntry> entries)
+    private static byte[]? Picture(Package package, string path)
+    {
+        if (!package.Has(path))
+            return null;
+        try
+        {
+            var image = package.Bytes(path, MaxImageSize);
+            return CoverImage.PixelCount(image) is > 0 and <= MaxImagePixels
+                ? CoverImage.ToJpegWithin(image, KindleProfile.All.Max(p => p.Width), KindleProfile.All.Max(p => p.Height))
+                : null;
+        }
+        catch (Exception e) when (e is InvalidOperationException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    private static List<(string? Title, string Html)> Split(IDocument doc, List<TocEntry> entries, string mark, List<string> pictures)
     {
         if (doc.Body is not { } body)
             return [];
         MakeParagraphs(doc, body);
-        var mark = Guid.NewGuid().ToString("N");
         foreach (var (index, entry) in entries.Index())
         {
             var anchor = entry.Fragment.Length == 0 ? null
@@ -225,7 +272,8 @@ public static partial class EpubReader
                 body.InsertBefore(text, body.FirstChild);
             }
         }
-        var parts = Regex.Split(TextFileReader.XmlSafe(ChapterHtmlSanitizer.ToXhtml(body)), $@"{mark}(\d+)_");
+        var xhtml = Regex.Replace(TextFileReader.XmlSafe(ChapterHtmlSanitizer.ToXhtml(body)), $@"{mark}i(\d+)_", m => pictures[int.Parse(m.Groups[1].Value)]);
+        var parts = Regex.Split(xhtml, $@"{mark}(\d+)_");
         var pieces = new List<(string?, string)> { (null, parts[0].Trim()) };
         for (var i = 1; i < parts.Length; i += 2)
             pieces.Add((entries[int.Parse(parts[i])].Title, parts[i + 1].Trim()));
@@ -340,11 +388,13 @@ public static partial class EpubReader
     private static string WithoutRepeatedTitle(LocalChapter chapter)
     {
         var match = Heading().Match(chapter.Html);
-        if (!match.Success || match.Index > 0 || !PlainText(match.Groups[2].Value).Equals(chapter.Title, StringComparison.OrdinalIgnoreCase))
+        if (!match.Success || match.Index > 0 || match.Value.Contains("<img ") || !PlainText(match.Groups[2].Value).Equals(chapter.Title, StringComparison.OrdinalIgnoreCase))
             return chapter.Html;
         var rest = chapter.Html[match.Length..].TrimStart();
-        return PlainText(rest).Length == 0 ? chapter.Html : rest;
+        return IsEmpty(rest) ? chapter.Html : rest;
     }
+
+    private static bool IsEmpty(string html) => PlainText(html).Length == 0 && !html.Contains("<img ");
 
     private static IEnumerable<string> Meta(XElement opf, string name) =>
         opf.Named("metadata").Take(1).SelectMany(m => m.Named(name)).Select(e => Clean(e.Value)).Where(v => v.Length > 0);
