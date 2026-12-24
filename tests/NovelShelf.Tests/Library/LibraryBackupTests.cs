@@ -155,6 +155,26 @@ public sealed class LibraryBackupTests : IDisposable
     }
 
     [Fact]
+    public void Backup_from_schema_8_gets_the_language_column()
+    {
+        Fill(_old, "Obra");
+        using (var db = Connect(_old.Database))
+            Run(db, "ALTER TABLE novels DROP COLUMN language; PRAGMA user_version = 8;");
+        var copy = Path.Combine(_dir, "v8.db");
+        File.Copy(_old.Database, copy);
+        using (var zip = ZipFile.Open(_zip, ZipArchiveMode.Create))
+            zip.CreateEntryFromFile(copy, "library.db");
+
+        Restore(_new);
+
+        Assert.All(new LibraryStore(_new.Database).GetNovels(), n => Assert.Null(n.Language));
+        using var restored = Connect(_new.Database);
+        using var cmd = restored.CreateCommand();
+        cmd.CommandText = "PRAGMA user_version";
+        Assert.Equal((long)LibraryStore.SchemaVersion, cmd.ExecuteScalar());
+    }
+
+    [Fact]
     public void Applying_drops_the_old_wal_and_resumes_after_an_interruption()
     {
         Fill(_old, "Obra");

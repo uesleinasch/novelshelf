@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
-using System.Xml;
-using System.Xml.Linq;
 using NovelShelf.Comics;
 using NovelShelf.Core.Comics;
 
@@ -14,6 +12,7 @@ internal sealed record ExtractedChapter(string Key, string Title, string Folder,
 
 public static partial class ComicArchive
 {
+    private const string NotAComic = "Este arquivo não é um CBZ válido.";
     private const int MaxEntries = 20_000;
     private const int MaxEntrySize = 100 * 1024 * 1024;
     private const long MaxTotalSize = 2L * 1024 * 1024 * 1024;
@@ -29,11 +28,11 @@ public static partial class ComicArchive
             ? order
             : string.CompareOrdinal(a, b));
 
-    public static ComicFileInfo Inspect(string path) => Open(path, zip =>
+    public static ComicFileInfo Inspect(string path) => SafeZip.Open(path, NotAComic, zip =>
     {
         var (series, title, number) = ParseName(path);
         var info = zip.Entries.FirstOrDefault(e => e.FullName.Equals("ComicInfo.xml", StringComparison.OrdinalIgnoreCase)) is { } entry
-            ? ReadInfo(Read(entry, MaxInfoSize))
+            ? SafeZip.ReadXml(SafeZip.Read(entry, MaxInfoSize))
             : null;
         string? Field(string name) => info?.Element(name)?.Value.Trim() is { Length: > 0 } value ? value : null;
         number ??= ParseNumber(Field("Number")) ?? ParseNumber(Field("Volume"));
@@ -41,7 +40,7 @@ public static partial class ComicArchive
             string.Equals(Field("Manga"), "YesAndRightToLeft", StringComparison.OrdinalIgnoreCase));
     });
 
-    internal static IReadOnlyList<ExtractedChapter> Extract(string path, string title, string target, CancellationToken ct) => Open(path, zip =>
+    internal static IReadOnlyList<ExtractedChapter> Extract(string path, string title, string target, CancellationToken ct) => SafeZip.Open(path, NotAComic, zip =>
     {
         if (zip.Entries.Count > MaxEntries)
             throw new InvalidOperationException($"Este arquivo tem mais de {MaxEntries} itens.");
@@ -65,7 +64,7 @@ public static partial class ComicArchive
             foreach (var (entry, name) in folder.OrderBy(p => p.Path, NaturalOrder))
             {
                 ct.ThrowIfCancellationRequested();
-                var bytes = Read(entry, (int)Math.Min(MaxEntrySize, MaxTotalSize - total));
+                var bytes = SafeZip.Read(entry, (int)Math.Min(MaxEntrySize, MaxTotalSize - total));
                 total += bytes.Length;
                 var pixels = CoverImage.PixelCount(bytes);
                 if (pixels == 0)
@@ -92,48 +91,6 @@ public static partial class ComicArchive
         while (folders.All(f => f.Length > common && f[common] == folders[0][common]))
             common++;
         return common;
-    }
-
-    private static T Open<T>(string path, Func<ZipArchive, T> read)
-    {
-        try
-        {
-            using var zip = ZipFile.OpenRead(path);
-            return read(zip);
-        }
-        catch (Exception e) when (e is InvalidDataException or NotSupportedException)
-        {
-            throw new InvalidOperationException("Este arquivo não é um CBZ válido.", e);
-        }
-    }
-
-    // O tamanho declarado no zip pode mentir, por isso o limite vale para os bytes lidos.
-    private static byte[] Read(ZipArchiveEntry entry, int limit)
-    {
-        using var input = entry.Open();
-        using var output = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = input.Read(buffer)) > 0)
-        {
-            if (output.Length + read > limit)
-                throw new InvalidOperationException($"'{entry.FullName}' passa do tamanho permitido.");
-            output.Write(buffer, 0, read);
-        }
-        return output.ToArray();
-    }
-
-    private static XElement? ReadInfo(byte[] xml)
-    {
-        try
-        {
-            using var reader = XmlReader.Create(new MemoryStream(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
-            return XDocument.Load(reader).Root;
-        }
-        catch (XmlException)
-        {
-            return null;
-        }
     }
 
     internal static (string Series, string Title, double? Number) ParseName(string path)

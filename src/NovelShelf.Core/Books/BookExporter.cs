@@ -65,7 +65,7 @@ public sealed class BookExporter(LibraryStore store, AppPaths paths, PoliteHttpC
             Identifier: Volumes.Identifier(key),
             Title: Volumes.Title(novel.Title, volume),
             Author: novel.Author,
-            Language: "pt-BR",
+            Language: novel.Language ?? "pt-BR",
             Description: novel.Synopsis,
             Modified: chapters.Max(c => c.DownloadedAt),
             CoverJpeg: cover,

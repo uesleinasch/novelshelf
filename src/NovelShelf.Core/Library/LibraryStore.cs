@@ -10,7 +10,7 @@ namespace NovelShelf.Core.Library;
 
 public sealed class LibraryStore
 {
-    public const int SchemaVersion = 8;
+    public const int SchemaVersion = 9;
     internal const string NotABackup = "Este arquivo não é um backup do NovelShelf.";
     private const string CorruptBackup = "O banco deste backup está corrompido.";
 
@@ -220,6 +220,16 @@ public sealed class LibraryStore
                 COMMIT;
                 """);
         }
+
+        if (ScalarLong(db, "PRAGMA user_version") < 9)
+        {
+            Execute(db, """
+                BEGIN;
+                ALTER TABLE novels ADD COLUMN language TEXT;
+                PRAGMA user_version = 9;
+                COMMIT;
+                """);
+        }
     }
 
     public IReadOnlyDictionary<int, PageCuts> GetPageCuts(long novelId, string chapterKey)
@@ -404,11 +414,11 @@ public sealed class LibraryStore
         using var transaction = db.BeginTransaction();
         var now = Stamp(_time.GetUtcNow());
         Execute(db, """
-            INSERT INTO novels (source_id, source_name, remote_key, slug, url, title, book_id, added_at, updated_at)
-            VALUES ($source, 'Arquivos locais', $key, $slug, 'about:blank', $title, $bookId, $now, $now)
+            INSERT INTO novels (source_id, source_name, remote_key, slug, url, title, author, synopsis, language, book_id, added_at, updated_at)
+            VALUES ($source, 'Arquivos locais', $key, $slug, 'about:blank', $title, $author, $synopsis, $language, $bookId, $now, $now)
             """,
             ("$source", LibraryNovel.LocalSource), ("$key", key), ("$slug", SlugFor(LibraryNovel.LocalSource, key, book.Title)),
-            ("$title", book.Title), ("$bookId", Guid.NewGuid().ToString("N")), ("$now", now));
+            ("$title", book.Title), ("$author", book.Author), ("$synopsis", book.Synopsis), ("$language", book.Language), ("$bookId", Guid.NewGuid().ToString("N")), ("$now", now));
         var id = ScalarLong(db, "SELECT last_insert_rowid()");
         foreach (var (index, chapter) in book.Chapters.Index())
             Execute(db, "INSERT INTO chapters (novel_id, idx, url, title, html, downloaded_at) VALUES ($novel, $idx, 'about:blank', $title, $html, $now)",
@@ -656,7 +666,7 @@ public sealed class LibraryStore
                      + (SELECT COUNT(*) FROM comic_chapters cc WHERE cc.novel_id = n.id),
                    n.sent_chapter_count, n.added_at, n.updated_at, n.sent_at,
                    n.kind, n.remote_key, n.source_name, n.right_to_left, n.needs_resend, n.caught_up,
-                   n.volume_size, n.sent_volume_size, n.resend_ranges
+                   n.volume_size, n.sent_volume_size, n.resend_ranges, n.language
             FROM novels n
             {tail}
             """, args);
@@ -691,7 +701,8 @@ public sealed class LibraryStore
                 CaughtUp: r.GetInt64(23) != 0,
                 VolumeSize: r.GetInt32(24),
                 SentVolumeSize: r.IsDBNull(25) ? null : r.GetInt32(25),
-                ResendRanges: ChapterRange.Parse(NullableString(r, 26))));
+                ResendRanges: ChapterRange.Parse(NullableString(r, 26)),
+                Language: NullableString(r, 27)));
         }
         return list;
     }

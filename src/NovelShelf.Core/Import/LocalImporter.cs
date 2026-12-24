@@ -7,24 +7,33 @@ namespace NovelShelf.Core.Import;
 public sealed class LocalImporter(LibraryStore store, AppPaths paths)
 {
     private const long MaxTextSize = 50 * 1024 * 1024;
+    private const long MaxEpubSize = 500 * 1024 * 1024;
 
     public string FolderFor(LibraryNovel work) => Path.Combine(paths.Locals, work.BookId);
 
-    public (LibraryNovel Work, bool Added) Import(string path)
+    public (LibraryNovel Work, bool Added, int SkippedImages) Import(string path)
     {
-        if (!Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT, CBZ e PDF.");
-        if (new FileInfo(path).Length > MaxTextSize)
-            throw new InvalidOperationException("Este arquivo passa de 50 MB, grande demais para um livro de texto.");
+        var extension = Path.GetExtension(path).ToLowerInvariant();
+        if (extension is not (".txt" or ".epub"))
+            throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT, EPUB, CBZ e PDF.");
+        var limit = extension == ".txt" ? MaxTextSize : MaxEpubSize;
+        if (new FileInfo(path).Length > limit)
+            throw new InvalidOperationException($"Este arquivo passa de {limit / 1024 / 1024} MB, grande demais para um livro de texto.");
 
-        var content = File.ReadAllBytes(path);
-        var key = Convert.ToHexStringLower(SHA256.HashData(content));
+        using var original = File.OpenRead(path);
+        var key = Convert.ToHexStringLower(SHA256.HashData(original));
         LibraryNovel? existing;
         LibraryNovel work;
+        LocalBook? book = null;
         try
         {
             existing = store.FindLocal(key);
-            work = existing ?? store.AddLocalBook(TextFileReader.Read(Path.GetFileNameWithoutExtension(path), content), key);
+            if (existing is null)
+            {
+                var title = Path.GetFileNameWithoutExtension(path);
+                book = extension == ".txt" ? TextFileReader.Read(title, File.ReadAllBytes(path)) : EpubReader.Read(title, path);
+            }
+            work = existing ?? store.AddLocalBook(book!, key);
         }
         catch (SqliteException e)
         {
@@ -33,7 +42,15 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
         try
         {
             Directory.CreateDirectory(FolderFor(work));
-            File.WriteAllBytes(Path.Combine(FolderFor(work), $"{key}.txt"), content);
+            var copy = Path.Combine(FolderFor(work), key + extension);
+            if (!File.Exists(copy))
+            {
+                original.Position = 0;
+                using var output = File.Create(copy);
+                original.CopyTo(output);
+            }
+            if (book?.Cover is { } cover)
+                new CoverCache(paths).Save(work.Id, null, cover);
         }
         catch when (existing is null)
         {
@@ -41,7 +58,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
             Forget(work);
             throw;
         }
-        return (work, existing is null);
+        return (work, existing is null, book?.SkippedImages ?? 0);
     }
 
     public void Forget(LibraryNovel work)

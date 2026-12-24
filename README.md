@@ -99,13 +99,14 @@ O botão **Gerar livro** cria o EPUB e o AZW3 sem enviar, para usar em outros le
 
 ### Livros do seu PC
 
-**Importar arquivo**, na Biblioteca, aceita livros em TXT e quadrinhos em CBZ ou PDF, vários de uma vez.
+**Importar arquivo**, na Biblioteca, aceita livros em TXT ou EPUB e quadrinhos em CBZ ou PDF, vários de uma vez.
 
-Um **TXT** passa a funcionar como uma novel: gera EPUB e AZW3, vai para o Kindle, divide em volumes e aceita estilo próprio.
+Um **TXT** ou **EPUB** passa a funcionar como uma novel: gera EPUB e AZW3, vai para o Kindle, divide em volumes e aceita estilo próprio.
 
-- **Capítulos:** uma linha como "Capítulo 3", "Chapter 3 - Título", "Parte II" ou "Prólogo" começa um capítulo. Sem essas linhas, um texto longo é dividido em partes.
-- **Codificação:** UTF-8, UTF-16 com BOM ou Windows-1252.
-- **O arquivo original não é alterado.** O app guarda uma cópia do TXT em `locais/`. Importar o mesmo arquivo de novo abre a obra que já existe.
+- **Capítulos do TXT:** uma linha como "Capítulo 3", "Chapter 3 - Título", "Parte II" ou "Prólogo" começa um capítulo. Sem essas linhas, um texto longo é dividido em partes.
+- **Codificação do TXT:** UTF-8, UTF-16 com BOM ou Windows-1252.
+- **EPUB:** capítulos vêm do sumário do livro; título, autor, sinopse, idioma e capa também são lidos. O texto usa o **Estilo do livro**: fontes e CSS do EPUB, links internos e, por enquanto, as imagens do texto ficam de fora (o app avisa quantas). Tabelas viram uma linha de texto por linha. EPUB com DRM não é aceito.
+- **O arquivo original não é alterado.** O app guarda uma cópia do TXT ou do EPUB em `locais/`. Importar o mesmo arquivo de novo abre a obra que já existe.
 
 Um **CBZ** segue o caminho dos quadrinhos: corte, quadro a quadro e volumes.
 
@@ -135,7 +136,7 @@ Dentro dela:
 | `books/` | EPUB e AZW3 gerados |
 | `covers/` | capas |
 | `comics/` | páginas originais dos quadrinhos baixados ou importados e, em `comics/<obra>/cache/`, as páginas já convertidas |
-| `locais/` | cópia dos TXT que você importou |
+| `locais/` | cópia dos TXT e EPUB que você importou |
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |
 | `settings.json` | modelo do Kindle e preferências |
 
