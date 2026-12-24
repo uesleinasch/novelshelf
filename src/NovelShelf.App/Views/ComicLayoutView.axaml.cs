@@ -12,6 +12,14 @@ public partial class ComicLayoutView : UserControl
     {
         InitializeComponent();
         DeleteShapeButton.Click += (_, _) => CutArea.DeleteSelected();
+        PickOrderButton.Click += (_, _) =>
+        {
+            if (CutArea.IsPicking)
+                CutArea.StopPicking();
+            else
+                CutArea.StartPicking();
+        };
+        CutArea.PickingChanged += () => PickOrderButton.Content = CutArea.IsPicking ? "Cancelar ordem" : "Definir ordem";
         foreach (var (button, shape) in new[] { (AddPanelButton, CutShape.Panel), (AddRowButton, CutShape.Row) })
         {
             button.Click += (_, _) => CutArea.Add(shape);
