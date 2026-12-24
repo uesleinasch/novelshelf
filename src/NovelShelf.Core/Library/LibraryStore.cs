@@ -9,6 +9,10 @@ namespace NovelShelf.Core.Library;
 
 public sealed class LibraryStore
 {
+    public const int SchemaVersion = 8;
+    internal const string NotABackup = "Este arquivo não é um backup do NovelShelf.";
+    private const string CorruptBackup = "O banco deste backup está corrompido.";
+
     private readonly string _connectionString;
     private readonly TimeProvider _time;
 
@@ -22,6 +26,44 @@ public sealed class LibraryStore
         }.ToString();
         _time = time ?? TimeProvider.System;
         Migrate();
+    }
+
+    public void SaveCopy(string path)
+    {
+        using var db = Open();
+        Execute(db, "VACUUM INTO $path", ("$path", path));
+    }
+
+    public static void EnsureRestorable(string path)
+    {
+        try
+        {
+            using (var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString()))
+            {
+                db.Open();
+                if (ScalarLong(db, "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'novels'") == 0)
+                    throw new InvalidOperationException(NotABackup);
+                if (ScalarLong(db, "PRAGMA user_version") > SchemaVersion)
+                    throw new InvalidOperationException("Este backup é de uma versão mais nova do NovelShelf. Atualize o app e tente de novo.");
+                using var check = Command(db, "PRAGMA integrity_check", []);
+                if (check.ExecuteScalar() as string != "ok")
+                    throw new InvalidOperationException(CorruptBackup);
+            }
+
+            var store = new LibraryStore(path);
+            store.GetNovels();
+            using var migrated = store.Open();
+            // Estes campos viram nome de arquivo e de pasta; um backup adulterado poderia sair da pasta de dados.
+            if (ScalarLong(migrated, """
+                SELECT (SELECT COUNT(*) FROM novels WHERE instr(source_id || slug, '/') OR instr(source_id || slug, '\'))
+                     + (SELECT COUNT(*) FROM comic_chapters WHERE folder = '' OR folder GLOB '*[^0-9a-f]*')
+                """) > 0)
+                throw new InvalidOperationException(CorruptBackup);
+        }
+        catch (Exception e) when (e is SqliteException or FormatException or InvalidCastException)
+        {
+            throw new InvalidOperationException(CorruptBackup, e);
+        }
     }
 
     private SqliteConnection Open()

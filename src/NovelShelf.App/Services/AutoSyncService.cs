@@ -26,6 +26,7 @@ public sealed class AutoSyncService
     public event Action? StateChanged;
 
     public bool IsBusy => _round is not null || _sending;
+    public bool IsSending => _sending;
     public string? Status { get; private set; }
 
     private void SetStatus(string? status)

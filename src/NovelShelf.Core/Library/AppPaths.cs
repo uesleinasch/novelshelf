@@ -11,6 +11,7 @@ public sealed record AppPaths(string Root)
     public string Books => Path.Combine(Root, "books");
     public string Comics => Path.Combine(Root, "comics");
     public string Settings => Path.Combine(Root, "settings.json");
+    public string PendingRestore => Path.Combine(Root, "restore");
 
     public void EnsureCreated()
     {

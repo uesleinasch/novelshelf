@@ -19,6 +19,7 @@ public sealed class AppServices
     {
         paths.EnsureCreated();
         Paths = paths;
+        Backup = new LibraryBackup(paths);
         Settings = AppSettings.Load(paths.Settings);
         Http = new PoliteHttpClient(TimeSpan.FromSeconds(1.5));
         Sources = new SourceRegistry([new NovelManiaSource(Http), new IllusiaSource(Http)]);
@@ -49,6 +50,7 @@ public sealed class AppServices
     }
 
     public AppPaths Paths { get; }
+    public LibraryBackup Backup { get; }
     public AppSettings Settings { get; }
     public PoliteHttpClient Http { get; }
     public SourceRegistry Sources { get; }

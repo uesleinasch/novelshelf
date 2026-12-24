@@ -40,7 +40,7 @@ public sealed class ComicDownloader(
             throw new InvalidOperationException($"'{comic.Title}' não é um quadrinho.");
 
         var remote = await provider.GetChaptersAsync(comic.SourceId, comic.RemoteKey, ct);
-        var stored = store.GetComicChapters(novelId).Select(c => c.Key).ToHashSet();
+        var stored = store.GetComicChapters(novelId).Where(c => PageFiles(novelId, c).Count > 0).Select(c => c.Key).ToHashSet();
         var pending = remote
             .OrderBy(c => c.Order)
             .ThenBy(c => c.Number)

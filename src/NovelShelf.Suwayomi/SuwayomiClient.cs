@@ -285,13 +285,24 @@ public sealed class SuwayomiClient(HttpClient http, Func<Uri?> baseUrl) : IComic
         : Uri.TryCreate(path, UriKind.Absolute, out var absolute) && absolute.Scheme.StartsWith("http", StringComparison.Ordinal) ? absolute
         : new Uri(Base, path.TrimStart('/'));
 
-    private async Task<int> MangaIdAsync(string sourceId, string key, CancellationToken ct)
+    public async Task EnsureKnownAsync(string sourceId, string key, string title, CancellationToken ct = default)
+    {
+        if (await FindMangaIdAsync(sourceId, key, ct) is not null)
+            return;
+        if ((await GetSourcesAsync(ct)).All(s => s.Id != sourceId))
+            throw new InvalidOperationException($"A fonte de '{title}' não está instalada neste PC. Instale a extensão em Mangás e HQs e tente de novo.");
+        await BrowseAsync(sourceId, ComicListing.Search, title, 1, ct);
+    }
+
+    private async Task<int> MangaIdAsync(string sourceId, string key, CancellationToken ct) =>
+        await FindMangaIdAsync(sourceId, key, ct)
+            ?? throw new InvalidOperationException("A obra não está mais no servidor de mangás. Busque e adicione de novo.");
+
+    private async Task<int?> FindMangaIdAsync(string sourceId, string key, CancellationToken ct)
     {
         var data = await GraphAsync("query($source: LongString!, $url: String!) { mangas(condition: { sourceId: $source, url: $url }) { nodes { id } } }",
             new { source = sourceId, url = key }, ct);
-        var node = data["mangas"]!["nodes"]!.AsArray().FirstOrDefault()
-            ?? throw new InvalidOperationException("A obra não está mais no servidor de mangás. Busque e adicione de novo.");
-        return (int)node["id"]!;
+        return (int?)data["mangas"]!["nodes"]!.AsArray().FirstOrDefault()?["id"];
     }
 
     internal async Task<JsonNode> GraphAsync(string query, object? variables, CancellationToken ct)

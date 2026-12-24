@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -485,6 +486,52 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         ShowSyncMessage(new SyncMessage("Capítulos novos", count == 0
             ? "Nenhuma obra para atualizar. Só entram as obras já baixadas até o último capítulo."
             : $"Procurando capítulos novos em {count} obras. Acompanhe na página Downloads."));
+    }
+
+    [ObservableProperty]
+    private bool _isBackupRunning;
+
+    public Task ExportBackupAsync(string path) => RunBackupAsync("Backup", async () =>
+    {
+        await Task.Run(() => services.Backup.Export(path));
+        ShowSyncMessage(new SyncMessage("Backup", $"Backup salvo em {path}. Livros gerados e páginas de mangás e HQs não entram no arquivo."));
+    });
+
+    public Task RestoreBackupAsync(string path) => RunBackupAsync("Restaurar backup", async () =>
+    {
+        if (IsBusy || services.AutoSync.IsSending)
+            throw new InvalidOperationException("Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.");
+        IsBusy = true;
+        try
+        {
+            await Task.Run(() => services.Backup.PrepareRestore(path));
+            if (services.AutoSync.IsSending)
+                ShowSyncMessage(new SyncMessage("Restaurar backup", "Backup pronto. O app fecha sozinho quando o envio ao Kindle terminar."));
+            while (services.AutoSync.IsSending)
+                await Task.Delay(500);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+        (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
+    });
+
+    private async Task RunBackupAsync(string title, Func<Task> action)
+    {
+        IsBackupRunning = true;
+        try
+        {
+            await action();
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            ShowSyncMessage(new SyncMessage(title, e.Message, IsError: true));
+        }
+        finally
+        {
+            IsBackupRunning = false;
+        }
     }
 
     public void ShowSyncMessage(SyncMessage message)

@@ -115,6 +115,14 @@ Dentro dela:
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |
 | `settings.json` | modelo do Kindle e preferências |
 
+### Backup e troca de PC
+
+Em **Biblioteca**, o botão **Backup** exporta um `.zip` com o banco, as capas e as configurações. O mesmo arquivo serve no Linux e no Windows. Os livros continuam com a mesma identidade, então reenviar ao Kindle substitui em vez de duplicar.
+
+- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar.
+- **Restaurar** troca a biblioteca inteira, não junta as duas. O app fecha e conclui a troca quando você abrir de novo.
+- Antes da troca, a biblioteca atual é salva em `antes-da-restauracao-<data>.zip`, na pasta de dados. Para desfazer, restaure esse arquivo. Essas cópias não são apagadas sozinhas.
+
 ## Mangás, manhwas e HQs
 
 Os sites de quadrinhos vêm das **extensões do Mihon** (o leitor de mangá do Android) mantidas pela comunidade [Project Nox](https://github.com/ProjectNox-org/manga-extensoes): mais de 160 fontes em português. O NovelShelf não reescreve essas fontes. Ele roda as extensões originais num servidor local, o [Suwayomi-Server](https://github.com/Suwayomi/Suwayomi-Server), e conversa com ele por uma API.
