@@ -417,6 +417,59 @@ public sealed class LibraryStore
         return QueryNovels(db, "WHERE n.id = $id", ("$id", id)).Single();
     }
 
+    public LibraryNovel? FindLocalComic(string fileHash)
+    {
+        using var db = Open();
+        return QueryNovels(db, "WHERE n.source_id = $source AND n.id IN (SELECT novel_id FROM comic_chapters WHERE substr(chapter_key, 1, 65) = $prefix)",
+            ("$source", LibraryNovel.LocalSource), ("$prefix", $"{fileHash}/")).FirstOrDefault();
+    }
+
+    internal LibraryNovel AddLocalComic(string key, string title, ComicFileInfo info, IReadOnlyList<ExtractedChapter> chapters, Action<long> placePages)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        var now = Stamp(_time.GetUtcNow());
+        var id = ScalarLong(db, "SELECT id FROM novels WHERE source_id = $source AND remote_key = $key", ("$source", LibraryNovel.LocalSource), ("$key", key));
+        if (id == 0)
+        {
+            Execute(db, """
+                INSERT INTO novels (kind, source_id, source_name, remote_key, slug, url, title, author, right_to_left, book_id, added_at, updated_at)
+                VALUES ('comic', $source, 'Arquivos locais', $key, $slug, 'about:blank', $title, $author, $rtl, $bookId, $now, $now)
+                """,
+                ("$source", LibraryNovel.LocalSource), ("$key", key), ("$slug", SlugFor(LibraryNovel.LocalSource, key, title)), ("$title", title),
+                ("$author", info.Author), ("$rtl", info.RightToLeft ? 1 : 0), ("$bookId", Guid.NewGuid().ToString("N")), ("$now", now));
+            id = ScalarLong(db, "SELECT last_insert_rowid()");
+        }
+        foreach (var chapter in chapters)
+            Execute(db, """
+                INSERT INTO comic_chapters (novel_id, chapter_key, title, number, source_order, page_count, folder, downloaded_at)
+                VALUES ($novel, $key, $title, $number, 0, $pages, $folder, $now)
+                """,
+                ("$novel", id), ("$key", chapter.Key), ("$title", chapter.Title), ("$number", info.Number),
+                ("$pages", chapter.PageCount), ("$folder", ComicDownloader.FolderFor(chapter.Key)), ("$now", now));
+
+        var ordered = new List<(string Key, string Title, double Number)>();
+        using (var cmd = Command(db, "SELECT chapter_key, title, number FROM comic_chapters WHERE novel_id = $novel", [("$novel", id)]))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read())
+                ordered.Add((r.GetString(0), r.GetString(1), r.GetDouble(2)));
+        ordered = ordered.OrderBy(c => c.Number).ThenBy(c => c.Title, ComicArchive.NaturalOrder).ThenBy(c => c.Key, StringComparer.Ordinal).ToList();
+        foreach (var (index, chapter) in ordered.Index())
+            Execute(db, "UPDATE comic_chapters SET source_order = $order WHERE novel_id = $novel AND chapter_key = $key",
+                ("$order", index), ("$novel", id), ("$key", chapter.Key));
+
+        // sent_chapter_count conta do começo da obra: um capítulo que entra antes desse ponto desloca o que já foi enviado.
+        var added = chapters.Select(c => c.Key).ToHashSet();
+        var first = ordered.FindIndex(c => added.Contains(c.Key));
+        if (first < ScalarLong(db, "SELECT sent_chapter_count FROM novels WHERE id = $novel", ("$novel", id)))
+            MarkResend(db, id, [new ChapterRange(first, ordered.Count)]);
+        Execute(db, "UPDATE novels SET updated_at = $now WHERE id = $novel", ("$now", now), ("$novel", id));
+
+        placePages(id);
+        transaction.Commit();
+        return QueryNovels(db, "WHERE n.id = $id", ("$id", id)).Single();
+    }
+
     public LibraryNovel Upsert(NovelDetails details)
     {
         using var db = Open();
@@ -579,6 +632,11 @@ public sealed class LibraryStore
     public void MarkResend(long novelId, IEnumerable<ChapterRange> ranges)
     {
         using var db = Open();
+        MarkResend(db, novelId, ranges);
+    }
+
+    private static void MarkResend(SqliteConnection db, long novelId, IEnumerable<ChapterRange> ranges)
+    {
         using var current = Command(db, "SELECT resend_ranges FROM novels WHERE id = $novel AND sent_at IS NOT NULL", [("$novel", novelId)]);
         var value = current.ExecuteScalar();
         if (value is null)

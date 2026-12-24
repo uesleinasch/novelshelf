@@ -13,7 +13,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
     public (LibraryNovel Work, bool Added) Import(string path)
     {
         if (!Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT.");
+            throw new InvalidOperationException("Por enquanto só dá para importar arquivos TXT e CBZ.");
         if (new FileInfo(path).Length > MaxTextSize)
             throw new InvalidOperationException("Este arquivo passa de 50 MB, grande demais para um livro de texto.");
 

@@ -184,7 +184,7 @@ public sealed class ComicDownloader(
         }
     }
 
-    private static string Extension(byte[] data) => data switch
+    internal static string Extension(byte[] data) => data switch
     {
         [0xFF, 0xD8, ..] => ".jpg",
         [0x89, 0x50, 0x4E, 0x47, ..] => ".png",
