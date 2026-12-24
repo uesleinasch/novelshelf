@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.Data.Sqlite;
 using NovelShelf.Comics;
 using NovelShelf.Core.Comics;
+using NovelShelf.Core.Import;
 using NovelShelf.Core.Sources;
 using NovelShelf.Ebook;
 
@@ -56,6 +57,7 @@ public sealed class LibraryStore
             // Estes campos viram nome de arquivo e de pasta; um backup adulterado poderia sair da pasta de dados.
             if (ScalarLong(migrated, """
                 SELECT (SELECT COUNT(*) FROM novels WHERE instr(source_id || slug, '/') OR instr(source_id || slug, '\'))
+                     + (SELECT COUNT(*) FROM novels WHERE source_id = 'local' AND (book_id = '' OR book_id GLOB '*[^0-9a-f]*'))
                      + (SELECT COUNT(*) FROM comic_chapters WHERE folder = '' OR folder GLOB '*[^0-9a-f]*')
                 """) > 0)
                 throw new InvalidOperationException(CorruptBackup);
@@ -368,11 +370,13 @@ public sealed class LibraryStore
         return list;
     }
 
-    public static string ComicSlug(ComicDetails details)
+    public static string ComicSlug(ComicDetails details) => SlugFor(details.SourceId, details.Key, details.Title);
+
+    private static string SlugFor(string sourceId, string key, string title)
     {
         var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes($"{details.SourceId}\n{details.Key}")))[..8];
-        var normalized = details.Title.Normalize(System.Text.NormalizationForm.FormD);
+            System.Text.Encoding.UTF8.GetBytes($"{sourceId}\n{key}")))[..8];
+        var normalized = title.Normalize(System.Text.NormalizationForm.FormD);
         var slug = new System.Text.StringBuilder();
         foreach (var c in normalized)
         {
@@ -386,6 +390,31 @@ public sealed class LibraryStore
         if (text.Length > 40)
             text = text[..40].TrimEnd('-');
         return text.Length == 0 ? hash : $"{text}-{hash}";
+    }
+
+    public LibraryNovel? FindLocal(string key)
+    {
+        using var db = Open();
+        return QueryNovels(db, "WHERE n.source_id = $source AND n.remote_key = $key", ("$source", LibraryNovel.LocalSource), ("$key", key)).SingleOrDefault();
+    }
+
+    public LibraryNovel AddLocalBook(LocalBook book, string key)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        var now = Stamp(_time.GetUtcNow());
+        Execute(db, """
+            INSERT INTO novels (source_id, source_name, remote_key, slug, url, title, book_id, added_at, updated_at)
+            VALUES ($source, 'Arquivos locais', $key, $slug, 'about:blank', $title, $bookId, $now, $now)
+            """,
+            ("$source", LibraryNovel.LocalSource), ("$key", key), ("$slug", SlugFor(LibraryNovel.LocalSource, key, book.Title)),
+            ("$title", book.Title), ("$bookId", Guid.NewGuid().ToString("N")), ("$now", now));
+        var id = ScalarLong(db, "SELECT last_insert_rowid()");
+        foreach (var (index, chapter) in book.Chapters.Index())
+            Execute(db, "INSERT INTO chapters (novel_id, idx, url, title, html, downloaded_at) VALUES ($novel, $idx, 'about:blank', $title, $html, $now)",
+                ("$novel", id), ("$idx", index), ("$title", chapter.Title), ("$html", chapter.Html), ("$now", now));
+        transaction.Commit();
+        return QueryNovels(db, "WHERE n.id = $id", ("$id", id)).Single();
     }
 
     public LibraryNovel Upsert(NovelDetails details)

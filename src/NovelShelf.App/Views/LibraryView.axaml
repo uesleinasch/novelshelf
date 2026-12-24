@@ -15,7 +15,9 @@
                         <TextBlock Text="Buscar capítulos novos" />
                     </StackPanel>
                 </Button>
-                <Button Margin="0,0,8,0" IsEnabled="{Binding !IsBackupRunning}" ToolTip.Tip="Salva ou restaura a biblioteca, as capas e as configurações">
+                <Button Margin="0,0,8,0" Content="Importar arquivo" Click="OnImportFile" IsEnabled="{Binding !IsFileTaskRunning}"
+                        ToolTip.Tip="Põe na biblioteca um livro em TXT que está no seu PC" />
+                <Button Margin="0,0,8,0" IsEnabled="{Binding !IsFileTaskRunning}" ToolTip.Tip="Salva ou restaura a biblioteca, as capas e as configurações">
                     <TextBlock Text="Backup" />
                     <Button.Flyout>
                         <MenuFlyout>
@@ -51,7 +53,7 @@
                             Margin="0,0,8,8" />
                 </WrapPanel>
             </StackPanel>
-            <TextBlock Grid.Row="1" Text="Sua biblioteca está vazia. Use “Buscar novels” ou “Mangás e HQs” para adicionar a primeira."
+            <TextBlock Grid.Row="1" Text="Sua biblioteca está vazia. Use “Buscar novels” ou “Mangás e HQs” para adicionar a primeira, ou “Importar arquivo” para um livro do seu PC."
                        TextWrapping="Wrap" Opacity="0.7" IsVisible="{Binding !HasNovels}" />
             <TextBlock Grid.Row="1" Text="Nenhuma obra com esses filtros."
                        TextWrapping="Wrap" Opacity="0.7" IsVisible="{Binding HasNoMatches}" />
@@ -62,7 +64,7 @@
                         <Grid ColumnDefinitions="Auto,*" Margin="0,4" Background="Transparent">
                             <Grid.ContextMenu>
                                 <ContextMenu>
-                                    <MenuItem Header="Baixar capítulos" Command="{Binding Owner.DownloadItemCommand}" CommandParameter="{Binding}">
+                                    <MenuItem Header="Baixar capítulos" IsVisible="{Binding !Novel.IsLocal}" Command="{Binding Owner.DownloadItemCommand}" CommandParameter="{Binding}">
                                         <MenuItem.Icon><ui:FASymbolIcon Symbol="Download" /></MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem Header="Enviar para o Kindle" Command="{Binding Owner.SendItemToKindleCommand}" CommandParameter="{Binding}">
@@ -106,7 +108,7 @@
                         <StackPanel Width="140" Spacing="4" Margin="4" Background="Transparent">
                             <StackPanel.ContextMenu>
                                 <ContextMenu>
-                                    <MenuItem Header="Baixar capítulos" Command="{Binding Owner.DownloadItemCommand}" CommandParameter="{Binding}">
+                                    <MenuItem Header="Baixar capítulos" IsVisible="{Binding !Novel.IsLocal}" Command="{Binding Owner.DownloadItemCommand}" CommandParameter="{Binding}">
                                         <MenuItem.Icon><ui:FASymbolIcon Symbol="Download" /></MenuItem.Icon>
                                     </MenuItem>
                                     <MenuItem Header="Enviar para o Kindle" Command="{Binding Owner.SendItemToKindleCommand}" CommandParameter="{Binding}">
@@ -157,7 +159,7 @@
                         </StackPanel>
                     </Grid>
 
-                    <ui:FASettingsExpander Header="Baixar capítulos" Description="{Binding DownloadDescription}">
+                    <ui:FASettingsExpander Header="Baixar capítulos" IsVisible="{Binding !Selected.Novel.IsLocal, FallbackValue=True}" Description="{Binding DownloadDescription}">
                         <ui:FASettingsExpander.IconSource>
                             <ui:FASymbolIconSource Symbol="Download" />
                         </ui:FASettingsExpander.IconSource>

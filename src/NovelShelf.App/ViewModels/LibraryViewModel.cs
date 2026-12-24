@@ -55,7 +55,8 @@ public sealed partial class LibraryItemViewModel : ViewModelBase
     public double QueueMaximum => Math.Max(1, Job?.Requested ?? 1);
     public double QueueValue => Job?.Done ?? 0;
 
-    public string Progress => Novel.RemoteChapterCount is { } total
+    public string Progress => Novel.IsLocal ? $"{Novel.DownloadedChapters} capítulos"
+        : Novel.RemoteChapterCount is { } total
         ? $"{Novel.DownloadedChapters} de {total} capítulos baixados"
         : $"{Novel.DownloadedChapters} capítulos baixados";
 
@@ -111,7 +112,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
     public static IReadOnlyList<Choice<WorkKind?>> KindOptions { get; } =
     [
         new("Todos os tipos", null),
-        new("Novels", WorkKind.Novel),
+        new("Novels e livros", WorkKind.Novel),
         new("Mangás e HQs", WorkKind.Comic),
     ];
 
@@ -172,9 +173,8 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         SearchText = "";
     }
 
-    public string SiteNameFor(LibraryNovel novel) => novel.Kind == WorkKind.Comic
-        ? novel.SourceName ?? novel.SourceId
-        : services.Sources.All.FirstOrDefault(s => s.Id == novel.SourceId)?.Name ?? novel.SourceId;
+    public string SiteNameFor(LibraryNovel novel) => novel.SourceName
+        ?? services.Sources.All.FirstOrDefault(s => s.Id == novel.SourceId)?.Name ?? novel.SourceId;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection), nameof(DownloadDescription), nameof(ExportHeader), nameof(ExportDescription), nameof(ExportButton))]
@@ -189,7 +189,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
 
     public string ExportDescription => Selected?.IsComic == true
         ? $"Corta as margens e ajusta as páginas à tela do {services.KindleProfile.Name}. Troque o modelo na página Kindle."
-        : "Gera EPUB e AZW3 com todos os capítulos baixados.";
+        : "Gera EPUB e AZW3 com todos os capítulos salvos no PC.";
 
     public string ExportButton => Selected?.IsComic == true ? "Converter" : "Gerar livro";
 
@@ -427,9 +427,18 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         var item = Selected!;
         services.Downloads.Queue.Remove(item.Novel.Id);
         services.Library.DeleteNovel(item.Novel.Id);
-        services.Covers.Forget(item.Novel.Id);
-        if (item.IsComic && Directory.Exists(services.ComicDownloader.ChapterRoot(item.Novel.Id)))
-            Directory.Delete(services.ComicDownloader.ChapterRoot(item.Novel.Id), recursive: true);
+        try
+        {
+            services.Covers.Forget(item.Novel.Id);
+            if (item.IsComic && Directory.Exists(services.ComicDownloader.ChapterRoot(item.Novel.Id)))
+                Directory.Delete(services.ComicDownloader.ChapterRoot(item.Novel.Id), recursive: true);
+            if (item.Novel.IsLocal)
+                services.Importer.Forget(item.Novel);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ShowSyncMessage(new SyncMessage("Obra removida", $"Alguns arquivos dela ficaram no disco: {e.Message}", IsError: true));
+        }
         Reload();
     }
 
@@ -489,15 +498,24 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
     }
 
     [ObservableProperty]
-    private bool _isBackupRunning;
+    private bool _isFileTaskRunning;
 
-    public Task ExportBackupAsync(string path) => RunBackupAsync("Backup", async () =>
+    public Task ImportFileAsync(string path) => RunFileTaskAsync("Importar arquivo", async () =>
     {
-        await Task.Run(() => services.Backup.Export(path));
-        ShowSyncMessage(new SyncMessage("Backup", $"Backup salvo em {path}. Livros gerados e páginas de mangás e HQs não entram no arquivo."));
+        var (work, added) = await Task.Run(() => services.Importer.Import(path));
+        Reload(work.Id);
+        ShowSyncMessage(new SyncMessage("Importar arquivo", added
+            ? $"{work.Title} entrou na biblioteca com {work.DownloadedChapters} capítulos."
+            : $"Este arquivo já está na biblioteca: {work.Title}."));
     });
 
-    public Task RestoreBackupAsync(string path) => RunBackupAsync("Restaurar backup", async () =>
+    public Task ExportBackupAsync(string path) => RunFileTaskAsync("Backup", async () =>
+    {
+        await Task.Run(() => services.Backup.Export(path));
+        ShowSyncMessage(new SyncMessage("Backup", $"Backup salvo em {path}. Livros gerados e páginas de mangás e HQs não entram no arquivo, nem os originais importados."));
+    });
+
+    public Task RestoreBackupAsync(string path) => RunFileTaskAsync("Restaurar backup", async () =>
     {
         if (IsBusy || services.AutoSync.IsSending)
             throw new InvalidOperationException("Há um livro sendo gerado ou enviado. Espere terminar e tente de novo.");
@@ -517,9 +535,9 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         (Avalonia.Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
     });
 
-    private async Task RunBackupAsync(string title, Func<Task> action)
+    private async Task RunFileTaskAsync(string title, Func<Task> action)
     {
-        IsBackupRunning = true;
+        IsFileTaskRunning = true;
         try
         {
             await action();
@@ -530,7 +548,7 @@ public sealed partial class LibraryViewModel(AppServices services, KindleViewMod
         }
         finally
         {
-            IsBackupRunning = false;
+            IsFileTaskRunning = false;
         }
     }
 

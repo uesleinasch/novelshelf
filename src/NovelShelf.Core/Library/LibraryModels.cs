@@ -29,6 +29,10 @@ public sealed record LibraryNovel(
     int? SentVolumeSize = null,
     IReadOnlyList<ChapterRange>? ResendRanges = null)
 {
+    public const string LocalSource = "local";
+
+    public bool IsLocal => SourceId == LocalSource;
+
     public bool VolumeLayoutChanged => SentAt is not null && (SentVolumeSize ?? 0) != VolumeSize;
 
     public bool ResendMarked => SentAt is not null && ResendRanges is { Count: > 0 };

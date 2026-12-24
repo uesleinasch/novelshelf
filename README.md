@@ -97,6 +97,14 @@ A lista mostra, para cada novel, quantos capítulos estão no PC e quantos já e
 
 O botão **Gerar livro** cria o EPUB e o AZW3 sem enviar, para usar em outros leitores. **Abrir pasta** mostra onde os arquivos ficam.
 
+### Livros do seu PC
+
+**Importar arquivo**, na Biblioteca, põe um livro em TXT na biblioteca. Ele passa a funcionar como uma novel: gera EPUB e AZW3, vai para o Kindle, divide em volumes e aceita estilo próprio.
+
+- **Capítulos:** uma linha como "Capítulo 3", "Chapter 3 - Título", "Parte II" ou "Prólogo" começa um capítulo. Sem essas linhas, um texto longo é dividido em partes.
+- **Codificação:** UTF-8, UTF-16 com BOM ou Windows-1252.
+- **O arquivo original não é alterado.** O app guarda uma cópia em `locais/`. Importar o mesmo arquivo de novo abre a obra que já existe.
+
 ### Onde ficam os dados
 
 | Sistema | Pasta |
@@ -112,6 +120,7 @@ Dentro dela:
 | `books/` | EPUB e AZW3 gerados |
 | `covers/` | capas |
 | `comics/` | páginas originais dos quadrinhos baixados e, em `comics/<obra>/cache/`, as páginas já convertidas |
+| `locais/` | cópia dos arquivos que você importou |
 | `suwayomi/` | Java, servidor de mangás e as extensões instaladas |
 | `settings.json` | modelo do Kindle e preferências |
 
@@ -119,7 +128,7 @@ Dentro dela:
 
 Em **Biblioteca**, o botão **Backup** exporta um `.zip` com o banco, as capas e as configurações. O mesmo arquivo serve no Linux e no Windows. Os livros continuam com a mesma identidade, então reenviar ao Kindle substitui em vez de duplicar.
 
-- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar.
+- **Fora do backup:** os livros gerados (dá para gerar de novo), as páginas de mangás e HQs, os originais importados (`locais/`; o texto deles está no banco, então a obra continua completa) e o servidor de mangás com as extensões. No PC novo, instale o suporte a mangás e baixe os capítulos de novo antes de converter um quadrinho. Para não baixar de novo, copie também a pasta `comics/` do PC antigo, depois de restaurar.
 - **Restaurar** troca a biblioteca inteira, não junta as duas. O app fecha e conclui a troca quando você abrir de novo.
 - Antes da troca, a biblioteca atual é salva em `antes-da-restauracao-<data>.zip`, na pasta de dados. Para desfazer, restaure esse arquivo. Essas cópias não são apagadas sozinhas.
 
