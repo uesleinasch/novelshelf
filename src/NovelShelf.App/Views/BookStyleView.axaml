@@ -75,6 +75,19 @@
                     <ToggleSwitch IsChecked="{Binding Justify}" OnContent="Texto justificado" OffContent="Texto alinhado à esquerda" />
                 </StackPanel>
 
+                <StackPanel Spacing="6" IsVisible="{Binding IsForNovel}">
+                    <TextBlock Text="Limpeza de texto" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding BuiltInCleanup}" TextWrapping="Wrap" Opacity="0.75"
+                               IsVisible="{Binding BuiltInCleanup, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBox Text="{Binding CleanupText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="90" MaxHeight="220"
+                             PlaceholderText="Uma regra por linha" AutomationProperties.Name="Regras de limpeza de texto" />
+                    <TextBlock Text="Todo parágrafo que tiver o texto de uma regra sai do livro. Para usar expressão regular, escreva entre barras: /^Leia em .*$/. O texto na biblioteca não muda."
+                               FontSize="12" Opacity="0.7" TextWrapping="Wrap" />
+                    <Button Content="Contar parágrafos removidos" Command="{Binding CountCleanupCommand}" />
+                    <TextBlock Text="{Binding CleanupMessage}" TextWrapping="Wrap"
+                               IsVisible="{Binding CleanupMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+
                 <ui:FAInfoBar Title="Estilo" Message="{Binding Message}" IsClosable="False" Severity="Success"
                               IsOpen="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
 
