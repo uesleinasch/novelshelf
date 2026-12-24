@@ -431,6 +431,24 @@ public sealed class LandscapeTests
     }
 
     [Fact]
+    public void Boxes_in_a_chosen_order_are_not_sorted_again()
+    {
+        var chosen = new PageCuts
+        {
+            Panels = [new(0.1, 0.6, 0.9, 0.9), new(0.55, 0.1, 0.95, 0.45), new(0.05, 0.1, 0.45, 0.45)],
+            PanelsInReadingOrder = true,
+        };
+
+        var stored = PageCuts.FromJson(chosen.ToJson())!;
+        var plan = ComicPageProcessor.PlanPanels(Grid(), Options(PanelMode) with { RightToLeft = true }, stored)!;
+
+        Assert.Equal([new PanelBox(80, 720, 720, 1080), new PanelBox(440, 120, 760, 540), new PanelBox(40, 120, 360, 540)], plan.Panels);
+        Assert.Equal([0, 1, 2], stored.PanelOrder(rightToLeft: true));
+        Assert.DoesNotContain("Ordered", (chosen with { PanelsInReadingOrder = false }).ToJson());
+        Assert.NotEqual(ConvertedPageKey.Page(Grid(), chosen), ConvertedPageKey.Page(Grid(), chosen with { PanelsInReadingOrder = false }));
+    }
+
+    [Fact]
     public void Boxes_win_over_lines_in_panel_mode_and_are_ignored_by_bands()
     {
         var boxes = new PageCuts { Rows = [0.5], Columns = [new VerticalCut(0.5, 0.25)], Panels = [new(0, 0, 1, 1)] };

@@ -54,6 +54,8 @@ public sealed class CutCanvas : Control
 
     private List<double> _rows = [];
     private List<PanelFrame> _panels = [];
+    private bool _panelsInReadingOrder;
+    private List<int>? _picks;
     private (CutShape Shape, int Index)? _selected;
     private Edges _grab;
     private Point _grabStart;
@@ -77,6 +79,10 @@ public sealed class CutCanvas : Control
         AffectsRender<CutCanvas>(SourceProperty, CutsProperty, DetectedProperty, BubblesProperty, EditsPanelsProperty, RightToLeftProperty);
         FocusableProperty.OverrideDefaultValue<CutCanvas>(true);
     }
+
+    public event Action? PickingChanged;
+
+    public bool IsPicking => _picks is not null;
 
     public Bitmap? Source
     {
@@ -121,13 +127,49 @@ public sealed class CutCanvas : Control
         {
             _rows = Cuts?.Rows.ToList() ?? [];
             _panels = Cuts?.Panels.ToList() ?? [];
+            _panelsInReadingOrder = Cuts?.PanelsInReadingOrder == true;
+            StopPicking();
             if (change.OldValue is null || _selected is { } s && s.Index >= Count(s.Shape))
                 _selected = null;
         }
         else if (change.Property == SourceProperty || change.Property == EditsPanelsProperty)
         {
             _selected = null;
+            StopPicking();
         }
+    }
+
+    public void StartPicking()
+    {
+        if (!EditsPanels || _panels.Count < 2)
+            return;
+        _picks = [];
+        _selected = null;
+        Focus();
+        InvalidateVisual();
+        PickingChanged?.Invoke();
+    }
+
+    public void StopPicking()
+    {
+        if (_picks is null)
+            return;
+        _picks = null;
+        InvalidateVisual();
+        PickingChanged?.Invoke();
+    }
+
+    private void Pick(int panel)
+    {
+        if (!_picks!.Remove(panel))
+            _picks.Add(panel);
+        InvalidateVisual();
+        if (_picks.Count < _panels.Count - 1)
+            return;
+        _panels = _picks.Concat(Enumerable.Range(0, _panels.Count).Except(_picks)).Select(i => _panels[i]).ToList();
+        _panelsInReadingOrder = true;
+        StopPicking();
+        Commit();
     }
 
     public void Add(CutShape shape, Point? at = null)
@@ -135,6 +177,7 @@ public sealed class CutCanvas : Control
         var area = ImageRect;
         if (area.Width <= 0 || (shape == CutShape.Panel) != EditsPanels)
             return;
+        StopPicking();
         var (fx, fy) = at is { } point && area.Contains(point)
             ? ((point.X - area.Left) / area.Width, (point.Y - area.Top) / area.Height)
             : (0.5, shape == CutShape.Row ? MiddleOfTallestBand() : 0.5);
@@ -233,14 +276,16 @@ public sealed class CutCanvas : Control
 
     private void DrawPanels(DrawingContext context, Rect area)
     {
-        var order = new PageCuts { Panels = _panels }.PanelOrder(RightToLeft);
+        var order = _picks is { } picks
+            ? [.. picks, .. Enumerable.Range(0, _panels.Count).Except(picks)]
+            : new PageCuts { Panels = _panels, PanelsInReadingOrder = _panelsInReadingOrder }.PanelOrder(RightToLeft);
         for (var n = 0; n < order.Count; n++)
         {
             var i = order[n];
             var selected = _selected == (CutShape.Panel, i);
             var box = ToScreen(area, _panels[i]);
             context.DrawRectangle(PanelFill, selected ? SelectedPen : PanelPen, box);
-            var label = new FormattedText((n + 1).ToString(CultureInfo.InvariantCulture),
+            var label = new FormattedText(_picks is null || n < _picks.Count ? (n + 1).ToString(CultureInfo.InvariantCulture) : "?",
                 CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 14, Brushes.White);
             var badge = new Rect(box.Left, box.Top, label.Width + 10, label.Height + 4);
             context.DrawRectangle(selected ? SelectedColor : PanelColor, null, badge);
@@ -338,6 +383,13 @@ public sealed class CutCanvas : Control
             return;
         var point = e.GetPosition(this);
         var hit = HitTest(point);
+        if (IsPicking)
+        {
+            if (hit is { } picked)
+                Pick(picked.Index);
+            e.Handled = true;
+            return;
+        }
         _selected = hit is { } h ? (h.Shape, h.Index) : null;
         _grab = hit?.Grab ?? Edges.None;
         _grabStart = point;
@@ -355,7 +407,7 @@ public sealed class CutCanvas : Control
         var point = e.GetPosition(this);
         if (!_dragging || _selected is not { } selected)
         {
-            Cursor = HitTest(point) is { } hit ? CursorFor(hit.Grab) : Cursor.Default;
+            Cursor = HitTest(point) is not { } hit ? Cursor.Default : IsPicking ? new Cursor(StandardCursorType.Hand) : CursorFor(hit.Grab);
             return;
         }
         var area = ImageRect;
@@ -410,7 +462,7 @@ public sealed class CutCanvas : Control
     private void Commit()
     {
         var selectedRow = _selected is { Shape: CutShape.Row } s ? _rows[s.Index] : (double?)null;
-        var cuts = ((Cuts ?? new PageCuts()) with { Rows = _rows.ToList(), Panels = _panels.ToList() }).Normalized();
+        var cuts = ((Cuts ?? new PageCuts()) with { Rows = _rows.ToList(), Panels = _panels.ToList(), PanelsInReadingOrder = _panelsInReadingOrder }).Normalized();
         var keptPanels = cuts.Panels.Count == _panels.Count;
         _rows = cuts.Rows.ToList();
         _panels = cuts.Panels.ToList();

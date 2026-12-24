@@ -14,6 +14,7 @@ public sealed record PageCuts
     public IReadOnlyList<double> Rows { get; init; } = [];
     public IReadOnlyList<VerticalCut> Columns { get; init; } = [];
     public IReadOnlyList<PanelFrame> Panels { get; init; } = [];
+    public bool PanelsInReadingOrder { get; init; }
 
     public bool IsEmpty => Rows.Count == 0 && Columns.Count == 0 && Panels.Count == 0;
 
@@ -26,6 +27,8 @@ public sealed record PageCuts
 
     public IReadOnlyList<int> PanelOrder(bool rightToLeft)
     {
+        if (PanelsInReadingOrder)
+            return Enumerable.Range(0, Panels.Count).ToList();
         var boxes = Panels.Select(p => new PanelBox(
             (int)Math.Round(p.Left * OrderScale), (int)Math.Round(p.Top * OrderScale),
             (int)Math.Round(p.Right * OrderScale), (int)Math.Round(p.Bottom * OrderScale))).ToList();
@@ -43,7 +46,8 @@ public sealed record PageCuts
     public string ToJson() => JsonSerializer.Serialize(new Stored(
         Rows.ToArray(),
         Columns.Select(c => new[] { c.X, c.Y }).ToArray(),
-        Panels.Count == 0 ? null : Panels.Select(p => new[] { p.Left, p.Top, p.Right, p.Bottom }).ToArray()));
+        Panels.Count == 0 ? null : Panels.Select(p => new[] { p.Left, p.Top, p.Right, p.Bottom }).ToArray(),
+        PanelsInReadingOrder && Panels.Count > 0));
 
     public static PageCuts? FromJson(string? json)
     {
@@ -59,6 +63,7 @@ public sealed record PageCuts
                 Rows = stored.Rows ?? [],
                 Columns = (stored.Columns ?? []).Where(c => c.Length == 2).Select(c => new VerticalCut(c[0], c[1])).ToList(),
                 Panels = (stored.Panels ?? []).Where(p => p.Length == 4).Select(p => new PanelFrame(p[0], p[1], p[2], p[3])).ToList(),
+                PanelsInReadingOrder = stored.Ordered,
             }.Normalized();
         }
         catch (JsonException)
@@ -80,5 +85,6 @@ public sealed record PageCuts
     private sealed record Stored(
         double[]? Rows,
         double[][]? Columns,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double[][]? Panels = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double[][]? Panels = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Ordered = false);
 }

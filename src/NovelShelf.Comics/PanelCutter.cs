@@ -1,6 +1,6 @@
 namespace NovelShelf.Comics;
 
-internal sealed record ManualGrid(IReadOnlyList<int> Rows, IReadOnlyList<(int X, int Y)> Columns, IReadOnlyList<PanelBox> Boxes);
+internal sealed record ManualGrid(IReadOnlyList<int> Rows, IReadOnlyList<(int X, int Y)> Columns, IReadOnlyList<PanelBox> Boxes, bool Ordered);
 
 internal static class PanelCutter
 {
@@ -44,10 +44,11 @@ internal static class PanelCutter
             var boxes = grid.Boxes
                 .Select(b => new PanelBox(Math.Clamp(b.Left, 0, width), Math.Clamp(b.Top, 0, height),
                     Math.Clamp(b.Right, 0, width), Math.Clamp(b.Bottom, 0, height)))
-                .Where(b => b.Width > 0 && b.Height > 0);
+                .Where(b => b.Width > 0 && b.Height > 0)
+                .ToList();
             var layout = PanelDetector.Arrange(boxes, rightToLeft, width, height);
             if (layout.Panels.Count > 0)
-                return new PageCut(PageCutKind.Manual, width, height, layout.Rows) { Panels = layout.Panels };
+                return new PageCut(PageCutKind.Manual, width, height, layout.Rows) { Panels = grid.Ordered ? boxes : layout.Panels };
         }
         var edges = grid.Rows.Where(r => r > 0 && r < height).Order().Distinct().Prepend(0).Append(height).ToList();
         var bands = edges.Zip(edges.Skip(1)).Select(e => new RowRange(e.First, e.Second)).ToList();

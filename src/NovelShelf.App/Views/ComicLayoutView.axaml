@@ -91,6 +91,8 @@
                             ToolTip.Tip="Arraste para a página, ou clique para pôr no meio. Cada quadro vira uma tela, na ordem dos números." />
                     <Button x:Name="AddRowButton" Content="― Linha" IsVisible="{Binding !EditsPanels}"
                             ToolTip.Tip="Arraste para a página, ou clique para pôr no meio da maior faixa. Cada faixa entre linhas vira uma tela." />
+                    <Button x:Name="PickOrderButton" Content="Definir ordem" IsVisible="{Binding EditsPanels}"
+                            ToolTip.Tip="Clique nos quadros na ordem em que devem ser lidos. Clicar de novo num quadro tira ele da sequência." />
                     <Button x:Name="DeleteShapeButton" Content="Apagar" ToolTip.Tip="Apaga a forma selecionada (Delete)" />
                     <Button Content="Voltar ao automático" Command="{Binding ResetPageCommand}"
                             ToolTip.Tip="Apaga o corte manual desta página e volta para a detecção" />
