@@ -12,6 +12,8 @@ public static class PdfPages
 {
     private const int MaxPages = 5_000;
     private const int MaxSide = 3_000;
+    private const int StripWidth = 1_600;
+    private const int StripHeight = 20_000;
     private const float MaxScale = 300 / 72f;
     private const int ChapterPages = 50;
 
@@ -26,7 +28,7 @@ public static class PdfPages
         return new ComicFileInfo(series, title, number ?? 0, null, false);
     });
 
-    internal static IReadOnlyList<ExtractedChapter> Extract(string path, string title, string target, CancellationToken ct) => Open(path, pdf =>
+    internal static IReadOnlyList<ExtractedChapter> Extract(string path, string title, string target, IProgress<string>? progress, CancellationToken ct) => Open(path, pdf =>
     {
         var sizes = Conversion.GetPageSizes(pdf, leaveOpen: true);
         var chapters = new List<ExtractedChapter>();
@@ -38,6 +40,7 @@ public static class PdfPages
             for (var i = 0; i < count; i++)
             {
                 ct.ThrowIfCancellationRequested();
+                progress?.Report($"página {first + i + 1} de {sizes.Count}");
                 File.WriteAllBytes(Path.Combine(output, $"{i:D5}.jpg"), Render(pdf, first + i, sizes[first + i]));
             }
             chapters.Add(new ExtractedChapter($"paginas-{first + 1}",
@@ -48,7 +51,10 @@ public static class PdfPages
 
     private static byte[] Render(Stream pdf, int page, System.Drawing.SizeF size)
     {
-        var scale = Math.Min(MaxSide / Math.Max(size.Width, size.Height), MaxScale);
+        var limit = size.Height > size.Width * 3
+            ? Math.Min(StripWidth / size.Width, StripHeight / size.Height)
+            : MaxSide / Math.Max(size.Width, size.Height);
+        var scale = Math.Min(limit, MaxScale);
         if (!(scale > 0) || !(Math.Min(size.Width, size.Height) > 0))
             throw new InvalidOperationException($"A página {page + 1} não pôde ser lida.");
         using var bitmap = Conversion.ToImage(pdf, page, leaveOpen: true, options: new RenderOptions(

@@ -54,7 +54,7 @@ public sealed class LocalComicImporterTests : IDisposable
     private (LibraryNovel Work, ComicImport Result) Import(string path, string? series = null)
     {
         var file = _importer.Inspect(path);
-        return _importer.Import(file, series ?? file.Info.Series, TestContext.Current.CancellationToken);
+        return _importer.Import(file, series ?? file.Info.Series, ct: TestContext.Current.CancellationToken);
     }
 
     private string[] Titles(long id) => _store.GetComicChapters(id).Select(c => c.Title).ToArray();

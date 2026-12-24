@@ -55,7 +55,7 @@ public sealed class PdfPagesTests : IDisposable
     private LibraryNovel Import(string path)
     {
         var file = _importer.Inspect(path);
-        return _importer.Import(file, file.Info.Series, TestContext.Current.CancellationToken).Work;
+        return _importer.Import(file, file.Info.Series, ct: TestContext.Current.CancellationToken).Work;
     }
 
     [Fact]
@@ -91,6 +91,36 @@ public sealed class PdfPagesTests : IDisposable
     }
 
     [Fact]
+    public void Long_strip_keeps_a_readable_width()
+    {
+        var work = Import(Pdf("Tira.pdf", 1, "0 0 800 8000"));
+
+        using var page = SKBitmap.Decode(_downloader.PageFiles(work.Id, _store.GetComicChapters(work.Id)[0])[0]);
+        Assert.Equal((1600, 16000), (page.Width, page.Height));
+    }
+
+    [Fact]
+    public void Import_stopped_halfway_leaves_nothing_behind()
+    {
+        using var stop = new CancellationTokenSource();
+        var file = _importer.Inspect(Pdf("Obra 1.pdf", 60));
+
+        Assert.ThrowsAny<OperationCanceledException>(() => _importer.Import(file, "Obra", new StopAt("página 55 de 60", stop), stop.Token));
+
+        Assert.Empty(_store.GetNovels());
+        Assert.Empty(Directory.GetDirectories(_paths.Comics));
+    }
+
+    private sealed class StopAt(string message, CancellationTokenSource stop) : IProgress<string>
+    {
+        public void Report(string value)
+        {
+            if (value == message)
+                stop.Cancel();
+        }
+    }
+
+    [Fact]
     public void Protected_broken_or_oversized_pdf_says_why()
     {
         var hex = new string('0', 64);
@@ -111,7 +141,7 @@ public sealed class PdfPagesTests : IDisposable
         var file = _importer.Inspect(path);
         File.WriteAllText(path, "estragou");
 
-        Assert.Throws<InvalidOperationException>(() => _importer.Import(file, "Obra", TestContext.Current.CancellationToken));
+        Assert.Throws<InvalidOperationException>(() => _importer.Import(file, "Obra", ct: TestContext.Current.CancellationToken));
 
         Assert.Empty(_store.GetNovels());
         Assert.Empty(Directory.GetDirectories(_paths.Comics));

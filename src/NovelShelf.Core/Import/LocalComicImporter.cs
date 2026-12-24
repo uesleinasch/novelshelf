@@ -32,7 +32,7 @@ public sealed class LocalComicImporter(LibraryStore store, AppPaths paths, Comic
     public static string SeriesKey(string series) =>
         "serie:" + string.Join(' ', series.Normalize(NormalizationForm.FormC).ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-    public (LibraryNovel Work, ComicImport Result) Import(ComicFile file, string series, CancellationToken ct = default)
+    public (LibraryNovel Work, ComicImport Result) Import(ComicFile file, string series, IProgress<string>? progress = null, CancellationToken ct = default)
     {
         var known = store.FindLocalComic(file.Hash);
         var missing = known is null
@@ -49,7 +49,7 @@ public sealed class LocalComicImporter(LibraryStore store, AppPaths paths, Comic
         try
         {
             var chapters = (IsPdf(file.Path)
-                    ? PdfPages.Extract(file.Path, file.Info.Title, staging, ct)
+                    ? PdfPages.Extract(file.Path, file.Info.Title, staging, progress, ct)
                     : ComicArchive.Extract(file.Path, file.Info.Title, staging, ct))
                 .Select(c => c with { Key = $"{file.Hash}/{c.Key}" }).ToList();
             if (known is not null)
