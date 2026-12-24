@@ -135,11 +135,11 @@ public sealed class KindleSender(IProcessRunner? runner = null, IWpd? wpd = null
         {
             session.Rename(temp, Path.GetFileName(target));
         }
-        // Nem todo aparelho aceita renomear; se o erro for do cabo, a conferência abaixo também falha.
+        // O MediaDevices 2.0.0 pode lançar mesmo depois de renomear, e nem todo aparelho aceita: quem decide é a conferência abaixo.
         catch (Exception)
         {
         }
-        return session.Length(target) == size;
+        return size is not null && session.Length(target) == size;
     }
 
     private static bool WriteThumbnail(IWpdSession session, KindleDevice device, SendRequest request)

@@ -35,6 +35,7 @@ public sealed class KindleOverWpdTests : IDisposable
         public int Opened { get; private set; }
         public bool Broken { get; set; }
         public Action<string>? Before { get; set; }
+        public bool RenameThrowsAfterwards { get; set; }
         public int? CutUploadAt { get; set; }
 
         public void Add(string id, string name, params string[] folders)
@@ -109,8 +110,11 @@ public sealed class KindleOverWpdTests : IDisposable
             public void Rename(string path, string newName)
             {
                 Do("rename " + newName);
-                wpd.Files.Remove(path, out var content);
-                wpd.Files[P(Path.GetDirectoryName(path)!, newName)] = content!;
+                if (!wpd.Files.Remove(path, out var content))
+                    throw new FileNotFoundException(path);
+                wpd.Files[P(Path.GetDirectoryName(path)!, newName)] = content;
+                if (wpd.RenameThrowsAfterwards)
+                    throw new AggregateException(new NullReferenceException());
             }
 
             public void Dispose() => wpd.OpenSessions--;
@@ -188,6 +192,31 @@ public sealed class KindleOverWpdTests : IDisposable
     {
         await Send("v1");
         _wpd.Before = action => { if (action.StartsWith("rename")) throw new NotSupportedException(); };
+
+        await Send("versão 2");
+
+        Assert.Equal("versão 2", Book());
+        Assert.Single(_wpd.Files);
+    }
+
+    [Fact]
+    public async Task Rename_that_works_but_throws_is_not_sent_again()
+    {
+        await Send("v1");
+        _wpd.RenameThrowsAfterwards = true;
+        _wpd.Log.Clear();
+
+        await Send("versão 2");
+
+        Assert.Equal(["upload x.azw3.part", "delete x.azw3", "rename x.azw3"], Changes());
+        Assert.Equal("versão 2", Book());
+    }
+
+    [Fact]
+    public async Task Copy_that_vanishes_before_the_rename_is_sent_again()
+    {
+        await Send("v1");
+        _wpd.Before = action => { if (action == "delete x.azw3") _wpd.Files.Remove(P(Books, "x.azw3.part")); };
 
         await Send("versão 2");
 
