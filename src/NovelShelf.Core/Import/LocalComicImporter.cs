@@ -18,11 +18,15 @@ public enum ComicImport
 
 public sealed class LocalComicImporter(LibraryStore store, AppPaths paths, ComicDownloader downloader)
 {
+    public static bool Accepts(string path) => IsPdf(path) || Path.GetExtension(path).Equals(".cbz", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPdf(string path) => Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+
     public ComicFile Inspect(string path)
     {
         using var stream = File.OpenRead(path);
         var hash = Convert.ToHexStringLower(SHA256.HashData(stream));
-        return new ComicFile(path, hash, ComicArchive.Inspect(path), store.FindLocalComic(hash));
+        return new ComicFile(path, hash, IsPdf(path) ? PdfPages.Inspect(path) : ComicArchive.Inspect(path), store.FindLocalComic(hash));
     }
 
     public static string SeriesKey(string series) =>
@@ -44,7 +48,9 @@ public sealed class LocalComicImporter(LibraryStore store, AppPaths paths, Comic
         var placed = new List<string>();
         try
         {
-            var chapters = ComicArchive.Extract(file.Path, file.Info.Title, staging, ct)
+            var chapters = (IsPdf(file.Path)
+                    ? PdfPages.Extract(file.Path, file.Info.Title, staging, ct)
+                    : ComicArchive.Extract(file.Path, file.Info.Title, staging, ct))
                 .Select(c => c with { Key = $"{file.Hash}/{c.Key}" }).ToList();
             if (known is not null)
             {

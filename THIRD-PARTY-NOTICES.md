@@ -35,6 +35,15 @@ SOFTWARE.
 
 O formato das páginas de quadrinho no AZW3 (um bloco de texto escondido seguido de uma imagem por página, com layout fixo) segue o que o [kojirou](https://github.com/leotaku/kojirou) gera. Nenhum código foi copiado. O kojirou é distribuído sob a licença MIT, Copyright (c) Leo Gaskin.
 
+## Leitura de PDF
+
+Estes componentes vão no pacote do app e transformam as páginas de um PDF em imagens.
+
+| Componente | Licença | Origem |
+|---|---|---|
+| PDFtoImage 5.2.1 (David Sungaila) | MIT | https://github.com/sungaila/PDFtoImage |
+| PDFium 147.0.7690, compilado por Benoît Blanchon (bblanchon.PDFium) | Apache-2.0 | https://github.com/bblanchon/pdfium-binaries |
+
 ## Componentes baixados em tempo de execução
 
 Estes programas **não** fazem parte do NovelShelf nem dos pacotes de release. Eles são baixados dos sites oficiais quando o usuário ativa o suporte a mangás ou a opção de não cortar balões, e o SHA-256 de cada arquivo é conferido.
