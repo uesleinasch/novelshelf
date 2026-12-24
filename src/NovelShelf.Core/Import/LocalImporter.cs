@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 using NovelShelf.Core.Library;
 
 namespace NovelShelf.Core.Import;
@@ -7,7 +8,7 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
 {
     private const long MaxTextSize = 50 * 1024 * 1024;
 
-    public string FolderFor(long workId) => Path.Combine(paths.Locals, workId.ToString());
+    public string FolderFor(LibraryNovel work) => Path.Combine(paths.Locals, work.BookId);
 
     public (LibraryNovel Work, bool Added) Import(string path)
     {
@@ -18,25 +19,34 @@ public sealed class LocalImporter(LibraryStore store, AppPaths paths)
 
         var content = File.ReadAllBytes(path);
         var key = Convert.ToHexStringLower(SHA256.HashData(content));
-        var existing = store.FindLocal(key);
-        var work = existing ?? store.AddLocalBook(TextFileReader.Read(Path.GetFileNameWithoutExtension(path), content), key);
+        LibraryNovel? existing;
+        LibraryNovel work;
         try
         {
-            Directory.CreateDirectory(FolderFor(work.Id));
-            File.WriteAllBytes(Path.Combine(FolderFor(work.Id), $"{key}.txt"), content);
+            existing = store.FindLocal(key);
+            work = existing ?? store.AddLocalBook(TextFileReader.Read(Path.GetFileNameWithoutExtension(path), content), key);
+        }
+        catch (SqliteException e)
+        {
+            throw new InvalidOperationException($"Não foi possível gravar na biblioteca: {e.Message}", e);
+        }
+        try
+        {
+            Directory.CreateDirectory(FolderFor(work));
+            File.WriteAllBytes(Path.Combine(FolderFor(work), $"{key}.txt"), content);
         }
         catch when (existing is null)
         {
             store.DeleteNovel(work.Id);
-            Forget(work.Id);
+            Forget(work);
             throw;
         }
         return (work, existing is null);
     }
 
-    public void Forget(long workId)
+    public void Forget(LibraryNovel work)
     {
-        if (Directory.Exists(FolderFor(workId)))
-            Directory.Delete(FolderFor(workId), recursive: true);
+        if (Directory.Exists(FolderFor(work)))
+            Directory.Delete(FolderFor(work), recursive: true);
     }
 }

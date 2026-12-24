@@ -30,7 +30,11 @@ public static partial class TextFileReader
         }
         catch (DecoderFallbackException)
         {
-            return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(content);
+            var utf8 = Encoding.UTF8.GetString(content);
+            var broken = utf8.Count(c => c == '\uFFFD');
+            return utf8.Count(c => c > 127) > broken * 2
+                ? utf8.TrimStart('\uFEFF')
+                : CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(content);
         }
     }
 
@@ -42,7 +46,7 @@ public static partial class TextFileReader
         while (lines.Count > 0 && lines[^1].Length == 0)
             lines.RemoveAt(lines.Count - 1);
         // shortcut: poema com linha em branco entre estrofes também é juntado, separar se alguém importar poesia.
-        var wrapped = lines.Contains("") && lines.All(l => l.Length <= WrappedLineLimit);
+        var wrapped = lines.SkipWhile(l => l.Length == 0).Contains("") && LooksWrapped(lines);
 
         var paragraphs = new List<string>();
         var open = false;
@@ -53,7 +57,7 @@ public static partial class TextFileReader
                 open = false;
                 continue;
             }
-            var heading = IsHeading(line);
+            var heading = IsHeading(line) && (!open || EndsSentence(paragraphs[^1]));
             if (open && !heading)
                 paragraphs[^1] += " " + line;
             else
@@ -62,6 +66,16 @@ public static partial class TextFileReader
         }
         return paragraphs;
     }
+
+    private static bool LooksWrapped(List<string> lines)
+    {
+        var filled = lines.Where(l => l.Length > 0).ToList();
+        var inner = lines.Zip(lines.Skip(1)).Where(p => p.First.Length > 0 && p.Second.Length > 0 && !IsHeading(p.First)).Select(p => p.First).ToList();
+        return filled.Count(l => l.Length <= WrappedLineLimit) >= filled.Count * 0.9
+            && inner.Count(EndsSentence) * 2 < inner.Count;
+    }
+
+    private static bool EndsSentence(string line) => line.Length > 0 && ".!?…:;\"”»".Contains(line[^1]);
 
     private static List<LocalChapter> SplitByHeading(List<string> paragraphs)
     {

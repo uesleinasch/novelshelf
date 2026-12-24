@@ -40,6 +40,39 @@ public sealed class TextFileReaderTests
     }
 
     [Fact]
+    public void Wrapped_prose_that_mentions_a_chapter_is_not_a_heading()
+    {
+        var book = Read("ele leu com calma o que o\ncapítulo 3 do manual explica que\nnada muda.\n\noutro parágrafo\nquebrado aqui.");
+
+        Assert.Equal("<p>ele leu com calma o que o capítulo 3 do manual explica que nada muda.</p>\n<p>outro parágrafo quebrado aqui.</p>", Assert.Single(book.Chapters).Html);
+    }
+
+    [Fact]
+    public void Short_dialogue_lines_stay_separate()
+    {
+        var book = Read("\n— Vem.\n— Não vou!\n— Por quê?\n\nEla saiu.\nEle ficou.");
+
+        Assert.Equal(5, Assert.Single(book.Chapters).Html.Split('\n').Length);
+    }
+
+    [Fact]
+    public void One_long_line_does_not_stop_the_joining()
+    {
+        var wrapped = string.Join("\n\n", Enumerable.Repeat("uma linha que segue\nna outra linha.", 10));
+        var book = Read($"{wrapped}\n\n{new string('x', 150)}");
+
+        Assert.Equal(11, Assert.Single(book.Chapters).Html.Split('\n').Length);
+    }
+
+    [Fact]
+    public void One_broken_byte_does_not_turn_utf8_into_windows_1252()
+    {
+        var book = TextFileReader.Read("Livro", [.. Encoding.UTF8.GetBytes("Ação e coração "), 0xFF]);
+
+        Assert.Contains("Ação e coração", Assert.Single(book.Chapters).Html);
+    }
+
+    [Fact]
     public void Markup_and_control_characters_give_valid_xhtml()
     {
         var html = Assert.Single(Read("a < b & c\u0001 \U0001F600").Chapters).Html;

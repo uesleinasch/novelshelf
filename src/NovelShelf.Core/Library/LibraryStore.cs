@@ -57,6 +57,7 @@ public sealed class LibraryStore
             // Estes campos viram nome de arquivo e de pasta; um backup adulterado poderia sair da pasta de dados.
             if (ScalarLong(migrated, """
                 SELECT (SELECT COUNT(*) FROM novels WHERE instr(source_id || slug, '/') OR instr(source_id || slug, '\'))
+                     + (SELECT COUNT(*) FROM novels WHERE source_id = 'local' AND (book_id = '' OR book_id GLOB '*[^0-9a-f]*'))
                      + (SELECT COUNT(*) FROM comic_chapters WHERE folder = '' OR folder GLOB '*[^0-9a-f]*')
                 """) > 0)
                 throw new InvalidOperationException(CorruptBackup);

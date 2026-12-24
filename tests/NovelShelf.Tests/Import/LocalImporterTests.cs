@@ -46,9 +46,9 @@ public sealed class LocalImporterTests : IDisposable
     public async Task Exported_book_keeps_its_name_without_the_original()
     {
         var (work, _) = _importer.Import(_file);
-        Assert.Single(Directory.GetFiles(_importer.FolderFor(work.Id)));
-        _importer.Forget(work.Id);
-        Assert.False(Directory.Exists(_importer.FolderFor(work.Id)));
+        Assert.Single(Directory.GetFiles(_importer.FolderFor(work)));
+        _importer.Forget(work);
+        Assert.False(Directory.Exists(_importer.FolderFor(work)));
         using var http = new PoliteHttpClient(TimeSpan.Zero);
         var exporter = new BookExporter(_store, _paths, http);
 
