@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.DocumentLayoutAnalysis;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.PageSegmenter;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.ReadingOrderDetector;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.WordExtractor;
@@ -16,6 +17,7 @@ public static partial class PdfTextReader
     private const string Unreadable = "O texto deste PDF não pôde ser lido. Importe como páginas.";
     private const int MaxPages = 5_000;
     private const int MaxLetters = 20_000_000;
+    private const int MaxPageLetters = 20_000;
     private const int SampledPages = 30;
     private const int TextPageLetters = 200;
 
@@ -64,6 +66,8 @@ public static partial class PdfTextReader
     // Nulo é página em branco ou com pouco texto, que não diz nada sobre o arquivo.
     private static bool? IsTextPage(Page page)
     {
+        if (page.Letters.Count > MaxPageLetters)
+            return false;
         // Página escaneada com OCR traz o texto invisível ou escondido atrás da imagem.
         if (page.GetImages().Any(i => i.BoundingBox.Width * i.BoundingBox.Height > page.Width * page.Height * 0.85))
             return false;
@@ -87,7 +91,7 @@ public static partial class PdfTextReader
             var (letters, images) = (0, 0);
             foreach (var page in pdf.GetPages())
             {
-                if ((letters += page.Letters.Count) > MaxLetters)
+                if (page.Letters.Count > MaxPageLetters || (letters += page.Letters.Count) > MaxLetters)
                     throw new Refused("Este PDF tem texto demais para um livro só.");
                 images += page.NumberOfImages;
                 lines.AddRange(LinesOf(page));
@@ -121,7 +125,7 @@ public static partial class PdfTextReader
 
     private static IEnumerable<Line> LinesOf(Page page)
     {
-        var words = NearestNeighbourWordExtractor.Instance.GetWords(page.Letters).Where(w => !string.IsNullOrWhiteSpace(w.Text)).ToList();
+        var words = NearestNeighbourWordExtractor.Instance.GetWords(DuplicateOverlappingTextProcessor.Get(page.Letters)).Where(w => !string.IsNullOrWhiteSpace(w.Text)).ToList();
         if (words.Count == 0)
             return [];
         var blocks = UnsupervisedReadingOrderDetector.Instance.Get(DocstrumBoundingBoxes.Instance.GetBlocks(words)).ToList();
@@ -144,14 +148,20 @@ public static partial class PdfTextReader
             .Select(b => new Mark(b.PageNumber, b.Destination?.Coordinates.Top, Clean(b.Title))).Where(m => m.Title.Length > 0).ToList();
     }
 
-    // Só sai o que se repete no mesmo lugar em páginas vizinhas, no alto ou no pé; o número conta como igual quando anda junto com a página.
+    // Só sai o que está afastado do texto e se repete no mesmo lugar em páginas vizinhas; o número conta como igual quando anda junto com a página.
     private static List<Line> WithoutRunningTitles(List<Line> lines)
     {
         var repeated = new HashSet<Line>(ReferenceEqualityComparer.Instance);
+        var pitches = lines.Zip(lines.Skip(1)).Where(p => p.First.Page == p.Second.Page && p.First.Block == p.Second.Block)
+            .Select(p => p.First.Bottom - p.Second.Bottom).Where(d => d > 0).Order().ToList();
         var edges = lines.GroupBy(l => l.Page).SelectMany(page =>
         {
-            var sorted = page.OrderByDescending(l => l.Top).ToList();
-            return sorted.Take(3).Where(l => l.Bottom > l.PageHeight * 0.85).Concat(sorted.TakeLast(3).Where(l => l.Top < l.PageHeight * 0.15)).Distinct();
+            var sorted = page.OrderByDescending(l => l.Bottom).ToList();
+            bool IsGap(int i) => i >= 0 && i + 1 < sorted.Count
+                && sorted[i].Bottom - sorted[i + 1].Bottom > 1.5 * (pitches.Count > 0 ? pitches[pitches.Count / 2] : sorted[i].Height * 1.2);
+            var head = Enumerable.Range(1, 3).LastOrDefault(n => IsGap(n - 1));
+            var foot = Enumerable.Range(1, 3).LastOrDefault(n => IsGap(sorted.Count - n - 1));
+            return sorted.Take(head).Where(l => l.Bottom > l.PageHeight * 0.85).Concat(sorted.TakeLast(foot).Where(l => l.Top < l.PageHeight * 0.15)).Distinct();
         }).ToList();
         foreach (var group in edges.SelectMany(l => Shapes(l).Select(shape => (Shape: shape, Line: l))).GroupBy(e => e.Shape))
         {
@@ -164,7 +174,8 @@ public static partial class PdfTextReader
                     continue;
                 }
                 if (run.Select(l => l.Page).Distinct().Count() >= 3)
-                    repeated.UnionWith(TextFileReader.IsHeading(run[0].Text) ? run.Skip(1) : run);
+                    repeated.UnionWith(!TextFileReader.IsHeading(run[0].Text) ? run
+                        : run.Select(l => HeadingName().Match(l.Text).Value).Distinct().Count() == 1 ? run.Skip(1) : []);
                 run = line is null ? [] : [line];
             }
         }
@@ -172,9 +183,16 @@ public static partial class PdfTextReader
     }
 
     private static IEnumerable<string> Shapes(Line line) =>
-        Numbers().Matches(line.Text)
-            .Select(m => $"{line.Text[..m.Index]}\0{int.Parse(m.Value) - line.Page}\0{line.Text[(m.Index + m.Length)..]}")
+        PageNumber().Matches(line.Text).Select(m => m.Groups["n"])
+            .Select(n => $"{line.Text[..n.Index]}\0{int.Parse(n.Value) - line.Page}\0{line.Text[(n.Index + n.Length)..]}")
+            .Concat(RomanNumber().IsMatch(line.Text) ? [$"\0{Roman(line.Text) - line.Page}\0romano"] : [])
             .Append(line.Text);
+
+    private static int Roman(string text)
+    {
+        var values = text.ToLowerInvariant().Select(c => c switch { 'i' => 1, 'v' => 5, 'x' => 10, 'l' => 50, _ => 100 }).ToList();
+        return values.Select((v, i) => i + 1 < values.Count && v < values[i + 1] ? -v : v).Sum();
+    }
 
     private static List<Paragraph> Paragraphs(List<Line> lines, HashSet<(int Page, string Title)> titles)
     {
@@ -212,7 +230,8 @@ public static partial class PdfTextReader
         if (LastPart().Match(text) is not { Success: true } last || FirstPart().Match(next) is not { Success: true } first)
             return $"{text} {next}";
         var whole = last.Groups[1].Value + first.Value;
-        var keep = !vocabulary.Contains(whole) && (vocabulary.Contains($"{last.Groups[1].Value}-{first.Value}") || Clitics.Contains(first.Value));
+        var keep = !vocabulary.Contains(whole) && (vocabulary.Contains($"{last.Groups[1].Value}-{first.Value}") 
+            || (Clitics.Contains(first.Value) && (vocabulary.Contains(last.Groups[1].Value) || "áâêéíôó".Contains(char.ToLowerInvariant(last.Groups[1].Value[^1])))));
         return (keep ? text : text[..^1]) + next;
     }
 
@@ -260,8 +279,15 @@ public static partial class PdfTextReader
     [GeneratedRegex(@"[\uFB00-\uFB06]")]
     private static partial Regex Ligatures();
 
-    [GeneratedRegex(@"(?<!\d)[0-9]{1,5}(?!\d)")]
-    private static partial Regex Numbers();
+    // O número da página abre ou fecha a linha, ou vem antes do total ("Página 3 de 90").
+    [GeneratedRegex(@"^\W*(?<n>[0-9]{1,5})(?!\d)|(?<!\d)(?<n>[0-9]{1,5})(?=(?:\s*(?:de|of|/)\s*\d+)?[\s\-–—|\])]*$)")]
+    private static partial Regex PageNumber();
+
+    [GeneratedRegex(@"^(?:[ivxlc]{1,8}|[IVXLC]{1,8})$")]
+    private static partial Regex RomanNumber();
+
+    [GeneratedRegex(@"^\w+(?:\s+\w+)?")]
+    private static partial Regex HeadingName();
 
     [GeneratedRegex(@"\p{L}+(?:-\p{L}+)*(?!-?\p{L}|-$)")]
     private static partial Regex WordsIn();

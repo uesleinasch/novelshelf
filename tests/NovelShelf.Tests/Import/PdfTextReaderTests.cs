@@ -58,11 +58,11 @@ public sealed class PdfTextReaderTests : IDisposable
     {
         var book = PdfTextReader.Read("Livro", Pdf([
             Lines($"  {Long} para-", $"lelo {Long} e disse-", $"lhe {Long} guarda-", "chuva. Fim do primeiro.", $"  Segundo {Long}", $"{Long} que segue"),
-            Lines($"na outra {Long}", "e acaba.", "  Usou o guarda-chuva & <nada>."),
+            Lines($"na outra {Long}", "e acaba.", "  Ela disse e usou o guarda-chuva & <nada>."),
         ]));
 
         Assert.Equal(
-            $"<p>{Long} paralelo {Long} e disse-lhe {Long} guarda-chuva. Fim do primeiro.</p>\n<p>Segundo {Long} {Long} que segue na outra {Long} e acaba.</p>\n<p>Usou o guarda-chuva &amp; &lt;nada&gt;.</p>",
+            $"<p>{Long} paralelo {Long} e disse-lhe {Long} guarda-chuva. Fim do primeiro.</p>\n<p>Segundo {Long} {Long} que segue na outra {Long} e acaba.</p>\n<p>Ela disse e usou o guarda-chuva &amp; &lt;nada&gt;.</p>",
             Assert.Single(book.Chapters).Html);
     }
 
@@ -80,6 +80,46 @@ public sealed class PdfTextReaderTests : IDisposable
         var book = PdfTextReader.Read("Livro", Pdf(pages));
 
         Assert.Equal(Enumerable.Range(1, 6).Select(n => ($"Chapter {n * 10}", $"<p>Texto {n} {Long}.</p>")), book.Chapters.Select(c => (c.Title, c.Html)));
+    }
+
+    [Fact]
+    public void Numbered_titles_notes_and_first_lines_are_not_running_titles()
+    {
+        var pages = Enumerable.Range(1, 4).Select(n => new[]
+        {
+            new Text($"Chapter {n}", 250, 780),
+            new Text("- Sim.", 70, 740), new Text($"Texto {n} {Long}.", 70, 726), new Text($"{Long}.", 70, 712),
+            new Text($"Ibid., p. {n + 11}.", 70, 90),
+            new Text(new[] { "iv", "v", "vi", "vii" }[n - 1], 290, 40),
+        });
+
+        var book = PdfTextReader.Read("Livro", Pdf(pages));
+
+        Assert.Equal(["Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4"], book.Chapters.Select(c => c.Title));
+        Assert.All(book.Chapters.Index(), c =>
+        {
+            Assert.Contains("- Sim.", c.Item.Html);
+            Assert.EndsWith($"<p>Ibid., p. {c.Index + 12}.</p>", c.Item.Html);
+        });
+    }
+
+    [Fact]
+    public void Hyphenated_syllables_that_look_like_pronouns_are_joined()
+    {
+        var html = Assert.Single(PdfTextReader.Read("Livro", Pdf([
+            Lines($"{Long} horizon-", $"te {Long} per-", $"na {Long} disse-", $"me {Long} disse tudo."),
+        ])).Chapters).Html;
+
+        foreach (var word in new[] { "horizonte", "perna", "disse-me" })
+            Assert.Contains($" {word} ", html);
+    }
+
+    [Fact]
+    public void Letters_drawn_twice_for_bold_come_once()
+    {
+        var html = Assert.Single(PdfTextReader.Read("Livro", Pdf([[new("Forte.", 70, 700), new("Forte.", 70.2, 700)]])).Chapters).Html;
+
+        Assert.Equal("<p>Forte.</p>", html);
     }
 
     [Fact]
