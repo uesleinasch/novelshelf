@@ -413,18 +413,47 @@ public sealed class LibraryStore
         using var db = Open();
         using var transaction = db.BeginTransaction();
         var now = Stamp(_time.GetUtcNow());
+        var bookId = Guid.NewGuid().ToString("N");
+        var slug = SlugFor(LibraryNovel.LocalSource, key, book.Title);
+        // Depois de "Trocar arquivo", a obra antiga continua com o slug que veio deste arquivo.
+        if (ScalarLong(db, "SELECT COUNT(*) FROM novels WHERE source_id = $source AND slug = $slug", ("$source", LibraryNovel.LocalSource), ("$slug", slug)) > 0)
+            slug = SlugFor(LibraryNovel.LocalSource, bookId, book.Title);
         Execute(db, """
             INSERT INTO novels (source_id, source_name, remote_key, slug, url, title, author, synopsis, language, book_id, added_at, updated_at)
             VALUES ($source, 'Arquivos locais', $key, $slug, 'about:blank', $title, $author, $synopsis, $language, $bookId, $now, $now)
             """,
-            ("$source", LibraryNovel.LocalSource), ("$key", key), ("$slug", SlugFor(LibraryNovel.LocalSource, key, book.Title)),
-            ("$title", book.Title), ("$author", book.Author), ("$synopsis", book.Synopsis), ("$language", book.Language), ("$bookId", Guid.NewGuid().ToString("N")), ("$now", now));
+            ("$source", LibraryNovel.LocalSource), ("$key", key), ("$slug", slug),
+            ("$title", book.Title), ("$author", book.Author), ("$synopsis", book.Synopsis), ("$language", book.Language), ("$bookId", bookId), ("$now", now));
         var id = ScalarLong(db, "SELECT last_insert_rowid()");
-        foreach (var (index, chapter) in book.Chapters.Index())
-            Execute(db, "INSERT INTO chapters (novel_id, idx, url, title, html, downloaded_at) VALUES ($novel, $idx, 'about:blank', $title, $html, $now)",
-                ("$novel", id), ("$idx", index), ("$title", chapter.Title), ("$html", chapter.Html), ("$now", now));
+        InsertLocalChapters(db, id, book, now);
         transaction.Commit();
         return QueryNovels(db, "WHERE n.id = $id", ("$id", id)).Single();
+    }
+
+    public LibraryNovel ReplaceLocalContent(long novelId, LocalBook book, string key)
+    {
+        using var db = Open();
+        using var transaction = db.BeginTransaction();
+        var now = Stamp(_time.GetUtcNow());
+        Execute(db, "DELETE FROM chapters WHERE novel_id = $novel", ("$novel", novelId));
+        InsertLocalChapters(db, novelId, book, now);
+        Execute(db, """
+            UPDATE novels SET remote_key = $key, language = COALESCE($language, language), author = COALESCE(author, $author),
+                synopsis = COALESCE(synopsis, $synopsis), updated_at = $now, resend_ranges = NULL,
+                needs_resend = CASE WHEN sent_at IS NOT NULL THEN 1 ELSE needs_resend END
+            WHERE id = $novel
+            """,
+            ("$key", key), ("$language", book.Language), ("$author", book.Author), ("$synopsis", book.Synopsis), ("$now", now), ("$novel", novelId));
+        var work = QueryNovels(db, "WHERE n.id = $id", ("$id", novelId)).Single();
+        transaction.Commit();
+        return work;
+    }
+
+    private static void InsertLocalChapters(SqliteConnection db, long novelId, LocalBook book, string now)
+    {
+        foreach (var (index, chapter) in book.Chapters.Index())
+            Execute(db, "INSERT INTO chapters (novel_id, idx, url, title, html, downloaded_at) VALUES ($novel, $idx, 'about:blank', $title, $html, $now)",
+                ("$novel", novelId), ("$idx", index), ("$title", chapter.Title), ("$html", chapter.Html), ("$now", now));
     }
 
     public LibraryNovel? FindLocalComic(string fileHash)
